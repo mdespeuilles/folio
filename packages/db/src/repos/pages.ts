@@ -1,0 +1,170 @@
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import type { Tx } from '../client.ts'
+import { ConflictError, NotFoundError } from '../errors.ts'
+import { files, pages } from '../schema.ts'
+
+const summary = {
+  id: pages.id,
+  parentId: pages.parentId,
+  position: pages.position,
+  title: pages.title,
+  icon: pages.icon,
+  color: pages.color,
+  updatedAt: pages.updatedAt,
+  deletedAt: pages.deletedAt,
+}
+export type PageSummary = Pick<typeof pages.$inferSelect, keyof typeof summary>
+
+export interface PageContent { ydoc: Uint8Array, contentJson: Record<string, unknown>, contentText: string }
+export interface NewPage extends PageContent { parentId?: string | null, title?: string, icon?: string, color?: string, createdBy: string }
+
+/** Every query carries the team filter explicitly; RLS is only the second barrier. */
+export function pagesRepo(tx: Tx, teamId: string) {
+  const own = (id: string) => and(eq(pages.teamId, teamId), eq(pages.id, id))
+  const siblings = (parentId: string | null) => and(
+    eq(pages.teamId, teamId),
+    parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId),
+    isNull(pages.deletedAt),
+  )
+  /** Serializes tree changes inside a team, so concurrent moves cannot build a cycle. */
+  const lockTree = () => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${teamId}, 0))`)
+
+  const get = async (id: string): Promise<PageSummary> => {
+    const [row] = await tx.select(summary).from(pages).where(own(id))
+    if (!row) throw new NotFoundError()
+    return row
+  }
+  const getLive = async (id: string) => {
+    const row = await get(id)
+    if (row.deletedAt) throw new NotFoundError()
+    return row
+  }
+  const descendants = async (id: string): Promise<string[]> => {
+    const result = await tx.execute<{ id: string }>(sql`
+      with recursive tree as (
+        select id from pages where team_id = ${teamId} and id = ${id}
+        union
+        select p.id from pages p join tree t on p.parent_id = t.id where p.team_id = ${teamId}
+      ) select id from tree`)
+    return result.rows.map(r => r.id)
+  }
+  const nextPosition = async (parentId: string | null) => {
+    const [row] = await tx.select({ next: sql<number>`coalesce(max(${pages.position}) + 1, 0)::int` }).from(pages).where(siblings(parentId))
+    return row?.next ?? 0
+  }
+
+  return {
+    get,
+    getLive,
+    list: (): Promise<PageSummary[]> =>
+      tx.select(summary).from(pages)
+        .where(and(eq(pages.teamId, teamId), isNull(pages.deletedAt)))
+        .orderBy(asc(pages.position), asc(pages.createdAt)),
+
+    async create(input: NewPage): Promise<PageSummary> {
+      await lockTree()
+      const parentId = input.parentId ?? null
+      if (parentId) await getLive(parentId)
+      const [row] = await tx.insert(pages).values({
+        ...input, parentId, teamId, position: await nextPosition(parentId),
+      }).returning(summary)
+      return row!
+    },
+
+    async update(id: string, patch: { title?: string, icon?: string, color?: string }): Promise<PageSummary> {
+      const [row] = await tx.update(pages).set({ ...patch, updatedAt: new Date() })
+        .where(and(own(id), isNull(pages.deletedAt))).returning(summary)
+      if (!row) throw new NotFoundError()
+      return row
+    },
+
+    /** Moves a page under `parentId`, at `index` among its new siblings. */
+    async move(id: string, parentId: string | null, index: number): Promise<void> {
+      await lockTree()
+      await getLive(id)
+      if (parentId) {
+        await getLive(parentId)
+        if ((await descendants(id)).includes(parentId)) throw new ConflictError('page_cycle')
+      }
+      const rows = await tx.select({ id: pages.id }).from(pages).where(siblings(parentId))
+        .orderBy(asc(pages.position), asc(pages.createdAt))
+      const order = rows.map(r => r.id).filter(other => other !== id)
+      order.splice(Math.max(0, Math.min(index, order.length)), 0, id)
+      for (const [position, pageId] of order.entries()) {
+        await tx.update(pages).set(pageId === id ? { position, parentId } : { position }).where(own(pageId))
+      }
+    },
+
+    /** Trashes a page and its live descendants with one shared timestamp, so restore brings back the same set. */
+    async trash(id: string): Promise<string[]> {
+      await lockTree()
+      await getLive(id)
+      const ids = await descendants(id)
+      const rows = await tx.update(pages).set({ deletedAt: new Date() })
+        .where(and(eq(pages.teamId, teamId), inArray(pages.id, ids), isNull(pages.deletedAt)))
+        .returning({ id: pages.id })
+      return rows.map(r => r.id)
+    },
+
+    /** Only the roots of each deletion: pages whose parent was not deleted along with them. */
+    async listTrash(): Promise<PageSummary[]> {
+      const rows = await tx.select(summary).from(pages)
+        .where(and(eq(pages.teamId, teamId), isNotNull(pages.deletedAt)))
+        .orderBy(desc(pages.deletedAt))
+      const byId = new Map(rows.map(r => [r.id, r]))
+      return rows.filter((r) => {
+        const parent = r.parentId ? byId.get(r.parentId) : undefined
+        return parent?.deletedAt?.getTime() !== r.deletedAt!.getTime()
+      })
+    },
+
+    async restore(id: string): Promise<void> {
+      await lockTree()
+      const page = await get(id)
+      if (!page.deletedAt) throw new NotFoundError()
+      const parent = page.parentId ? await get(page.parentId) : null
+      const ids = await descendants(id)
+      await tx.update(pages).set({ deletedAt: null })
+        .where(and(eq(pages.teamId, teamId), inArray(pages.id, ids), eq(pages.deletedAt, page.deletedAt)))
+      const parentId = parent && !parent.deletedAt ? parent.id : null
+      const position = await nextPosition(parentId)
+      await tx.update(pages).set({ parentId, position }).where(own(id))
+    },
+
+    /**
+     * Permanently deletes a trashed page and its subtree; returns the S3 keys to remove after commit.
+     * A file still shown by a page outside the subtree (copied block) is handed over to that page.
+     */
+    async purge(id: string): Promise<string[]> {
+      await lockTree()
+      const page = await get(id)
+      if (!page.deletedAt) throw new NotFoundError()
+      const ids = await descendants(id)
+      const owned = await tx.select({ id: files.id, s3Key: files.s3Key }).from(files)
+        .where(and(eq(files.teamId, teamId), inArray(files.pageId, ids)))
+      const orphans: string[] = []
+      for (const file of owned) {
+        const [heir] = await tx.select({ id: pages.id }).from(pages).where(and(
+          eq(pages.teamId, teamId),
+          sql`${pages.id} not in ${ids}`,
+          sql`${pages.contentJson}::text like ${`%${file.id}%`}`,
+        )).limit(1)
+        if (heir) await tx.update(files).set({ pageId: heir.id }).where(and(eq(files.teamId, teamId), eq(files.id, file.id)))
+        else orphans.push(file.s3Key)
+      }
+      await tx.delete(pages).where(own(id))
+      return orphans
+    },
+
+    async loadContent(id: string): Promise<Uint8Array> {
+      const [row] = await tx.select({ ydoc: pages.ydoc }).from(pages).where(own(id))
+      if (!row) throw new NotFoundError()
+      return row.ydoc
+    },
+
+    async storeContent(id: string, content: PageContent): Promise<void> {
+      const rows = await tx.update(pages).set({ ...content, updatedAt: new Date() }).where(own(id)).returning({ id: pages.id })
+      if (!rows.length) throw new NotFoundError()
+    },
+  }
+}

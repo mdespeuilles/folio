@@ -1,0 +1,95 @@
+import { sql } from 'drizzle-orm'
+import {
+  type AnyPgColumn, bigint, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  text, timestamp, unique, uuid,
+} from 'drizzle-orm/pg-core'
+
+const bytea = customType<{ data: Uint8Array, driverData: Buffer }>({
+  dataType: () => 'bytea',
+  toDriver: value => Buffer.from(value),
+  fromDriver: value => new Uint8Array(value),
+})
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' })
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+
+export const teamRole = pgEnum('team_role', ['owner', 'admin', 'member', 'guest'])
+export type TeamRole = (typeof teamRole.enumValues)[number]
+
+/** Accounts are global: the only table without any team scope. */
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  locale: text('locale').notNull().default('fr'),
+  createdAt: createdAt(),
+})
+
+export const teams = pgTable('teams', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  icon: text('icon').notNull().default('users'),
+  color: text('color').notNull().default('sky'),
+  createdAt: createdAt(),
+})
+
+export const teamMembers = pgTable('team_members', {
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: teamRole('role').notNull(),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.teamId, t.userId] }),
+  index('team_members_user_idx').on(t.userId),
+])
+
+export const pages = pgTable('pages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  parentId: uuid('parent_id'),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull().default(''),
+  icon: text('icon').notNull().default('file-text'),
+  color: text('color').notNull().default('sky'),
+  ydoc: bytea('ydoc').notNull(),
+  contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull(),
+  contentText: text('content_text').notNull().default(''),
+  search: tsvector('search').generatedAlwaysAs(
+    sql`setweight(to_tsvector('folio_fr'::regconfig, title), 'A') || setweight(to_tsvector('folio_fr'::regconfig, left(content_text, 400000)), 'B')`,
+  ),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+}, t => [
+  unique('pages_team_id_id_key').on(t.teamId, t.id),
+  // Composite key: a parent page can only belong to the same team.
+  foreignKey({
+    name: 'pages_parent_fk',
+    columns: [t.teamId, t.parentId],
+    foreignColumns: [t.teamId, t.id] as [AnyPgColumn, AnyPgColumn],
+  }).onDelete('cascade'),
+  index('pages_team_parent_idx').on(t.teamId, t.parentId, t.position),
+  index('pages_search_idx').using('gin', t.search),
+])
+
+export const files = pgTable('files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').notNull(),
+  s3Key: text('s3_key').notNull().unique(),
+  filename: text('filename').notNull(),
+  mime: text('mime').notNull(),
+  size: bigint('size', { mode: 'number' }).notNull(),
+  /** Null until the browser upload has been confirmed against S3. */
+  uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({
+    name: 'files_page_fk',
+    columns: [t.teamId, t.pageId],
+    foreignColumns: [pages.teamId, pages.id],
+  }).onDelete('cascade'),
+  index('files_team_page_idx').on(t.teamId, t.pageId),
+])
