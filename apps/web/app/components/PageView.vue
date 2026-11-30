@@ -1,0 +1,163 @@
+<script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
+
+const props = defineProps<{ page: PageItem, readonly: boolean }>()
+const { t } = useI18n()
+const { slug, ancestors, update, refresh, restore } = usePages()
+const { trashPage } = usePageActions()
+const { show } = useApiError()
+const config = useRuntimeConfig()
+
+const session = shallowRef<ReturnType<typeof openPageDocument>>()
+const status = computed(() => session.value?.status.value ?? 'connecting')
+const synced = computed(() => session.value?.synced.value ?? false)
+const editable = computed(() => !props.readonly && !(session.value?.readOnly.value ?? false))
+const pageEditor = useTemplateRef<{ editor: import('@tiptap/vue-3').Editor, focusStart: (text?: string) => void }>('pageEditor')
+
+// Title: typed locally, saved with a short delay, never left unsaved.
+const title = ref(props.page.title)
+const titleInput = useTemplateRef<HTMLTextAreaElement>('titleInput')
+let timer: ReturnType<typeof setTimeout> | undefined
+let dirty = false
+async function saveTitle(keepalive = false) {
+  clearTimeout(timer)
+  if (!dirty) return
+  dirty = false
+  try {
+    await update(props.page.id, { title: title.value }, { keepalive })
+    session.value?.provider.sendStateless('meta-changed')
+  }
+  catch (e) {
+    dirty = true
+    timer = setTimeout(saveTitle, 3000)
+    show(e)
+  }
+}
+function onTitleInput(event: Event) {
+  title.value = (event.target as HTMLTextAreaElement).value.replace(/\n/g, ' ').slice(0, 300)
+  dirty = true
+  clearTimeout(timer)
+  timer = setTimeout(saveTitle, 400)
+}
+watch(() => props.page.title, (value) => { if (!dirty) title.value = value })
+async function fitTitle() {
+  await nextTick()
+  const el = titleInput.value
+  if (!el) return
+  el.style.height = '0'
+  el.style.height = `${el.scrollHeight}px`
+}
+watch(title, fitTitle)
+function onTitleKeydown(event: KeyboardEvent) {
+  const el = event.target as HTMLTextAreaElement
+  if (event.isComposing) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    const rest = title.value.slice(el.selectionEnd)
+    if (rest) {
+      title.value = title.value.slice(0, el.selectionStart)
+      dirty = true
+      saveTitle()
+    }
+    pageEditor.value?.focusStart(rest)
+  }
+  else if (event.key === 'ArrowDown' && el.selectionEnd === el.value.length) {
+    event.preventDefault()
+    pageEditor.value?.focusStart()
+  }
+}
+function focusTitle() {
+  const el = titleInput.value
+  el?.focus()
+  el?.setSelectionRange(el.value.length, el.value.length)
+}
+
+const onPageHide = () => { saveTitle(true) }
+onMounted(() => {
+  session.value = openPageDocument(slug.value, props.page.id, config.public.collabUrl)
+  session.value.metaListeners.add(refresh)
+  window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('resize', fitTitle)
+  fitTitle()
+  document.fonts?.ready.then(fitTitle)
+  if (!props.page.title && !props.readonly) titleInput.value?.focus()
+})
+onBeforeUnmount(() => {
+  saveTitle(true)
+  window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('resize', fitTitle)
+  session.value?.metaListeners.delete(refresh)
+  session.value?.release()
+})
+
+const setIcon = async (patch: { icon?: string, color?: string }) => {
+  await update(props.page.id, patch).catch(show)
+  session.value?.provider.sendStateless('meta-changed')
+}
+const path = computed(() => ancestors(props.page.id))
+const moveOpen = ref(false)
+const menu = computed<DropdownMenuItem[][]>(() => [
+  [{ label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } }],
+  [{ label: t('page.trash'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { trashPage(props.page.id) } }],
+])
+const STATUS_ICONS = { connecting: 'i-lucide-loader-circle', saving: 'i-lucide-cloud-upload', saved: 'i-lucide-cloud-check', offline: 'i-lucide-cloud-off', denied: 'i-lucide-ban' }
+const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value?.editor : undefined))
+</script>
+
+<template>
+  <div class="flex min-h-full flex-col">
+    <header class="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-3 bg-default/95 px-5 py-2.5 max-md:pl-14">
+      <nav :aria-label="t('nav.breadcrumb')" class="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] text-muted">
+        <template v-for="(item, index) in path" :key="item.id">
+          <span v-if="index" aria-hidden="true">›</span>
+          <NuxtLink
+            :to="`/t/${slug}/p/${item.id}`" class="flex min-w-0 items-center gap-1.5 rounded hover:text-default" :class="{ 'font-medium text-default': item.id === page.id }"
+            :aria-current="item.id === page.id ? 'page' : undefined"
+          >
+            <PageTile :icon="item.icon" :color="item.color" size="xs" /><span class="truncate">{{ item.title || t('page.untitled') }}</span>
+          </NuxtLink>
+        </template>
+      </nav>
+      <span role="status" class="flex items-center gap-1.5 text-xs" :class="status === 'offline' || status === 'denied' ? 'text-error' : 'text-muted'" data-testid="sync-status" :data-status="status">
+        <UIcon :name="STATUS_ICONS[status]" class="size-4" :class="{ 'animate-spin': status === 'connecting' }" />{{ t(`sync.${status}`) }}
+      </span>
+      <UDropdownMenu v-if="!readonly" :items="menu" :content="{ align: 'end' }">
+        <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('page.options')" />
+      </UDropdownMenu>
+    </header>
+    <div v-if="readonly" class="flex items-center justify-center gap-3 bg-ruby-50 px-4 py-2 text-sm text-error">
+      {{ t('trash.banner') }}
+      <UButton size="sm" color="error" variant="outline" @click="restore(page.id).then(() => reloadNuxtApp()).catch(show)">
+        {{ t('trash.restore') }}
+      </UButton>
+    </div>
+    <div class="flex-1" @mousedown="onMarginDown">
+      <article class="mx-auto w-full max-w-[760px] px-5 pb-24 pt-14 sm:px-12">
+        <UPopover v-if="!readonly" :content="{ align: 'start' }">
+          <button type="button" class="mb-5 cursor-pointer rounded-[14px]" :aria-label="t('page.changeIcon')">
+            <PageTile :icon="page.icon" :color="page.color" size="lg" />
+          </button>
+          <template #content>
+            <IconPicker :icon="page.icon" :color="page.color" @update="setIcon" />
+          </template>
+        </UPopover>
+        <PageTile v-else :icon="page.icon" :color="page.color" size="lg" class="mb-5" />
+        <h1>
+          <textarea
+            ref="titleInput" rows="1" :value="title" :readonly="!editable" maxlength="300" :placeholder="t('page.untitled')" :aria-label="t('page.titleLabel')"
+            class="mb-4 block w-full resize-none overflow-hidden text-[40px] font-bold leading-[1.15] tracking-[-0.02em] outline-none placeholder:text-ink-300"
+            @input="onTitleInput" @keydown="onTitleKeydown" @blur="saveTitle()"
+          />
+        </h1>
+        <EditorPageEditor v-if="session && synced" ref="pageEditor" :team="slug" :page-id="page.id" :doc="session.doc" :editable="editable" @escape-top="focusTitle" />
+        <p v-else-if="status === 'denied'" class="text-error">
+          {{ t('sync.denied') }}
+        </p>
+        <div v-else class="flex flex-col gap-3" aria-hidden="true">
+          <USkeleton v-for="width in ['w-full', 'w-5/6', 'w-2/3']" :key="width" class="h-5" :class="width" />
+        </div>
+      </article>
+    </div>
+    <MovePageModal v-if="moveOpen" v-model:open="moveOpen" :page-id="page.id" />
+  </div>
+</template>

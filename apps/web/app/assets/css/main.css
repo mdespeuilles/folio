@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@source "../../../../../packages/editor/src/vue";
+
+@theme static {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-folio-50: #E3F6FF;
+  --color-folio-100: #BFEAFF;
+  --color-folio-200: #8FDBFF;
+  --color-folio-300: #4DC8FF;
+  --color-folio-400: #00B5FF;
+  --color-folio-500: #0092D6;
+  --color-folio-600: #0078C0;
+  --color-folio-700: #005E99;
+  --color-folio-800: #004A78;
+  --color-folio-900: #003656;
+  --color-folio-950: #002238;
+
+  --color-ink-50: #F8FAFF;
+  --color-ink-100: #EDF0F8;
+  --color-ink-200: #E4E8F5;
+  --color-ink-300: #CED3E6;
+  --color-ink-400: #989EB7;
+  --color-ink-500: #6F748C;
+  --color-ink-600: #555A70;
+  --color-ink-700: #3D404F;
+  --color-ink-800: #2D3242;
+  --color-ink-900: #21232A;
+  --color-ink-950: #14151A;
+
+  --color-mint-50: #ECF9F5;
+  --color-mint-500: #1FB57A;
+  --color-mint-600: #248569;
+  --color-ruby-50: #FFE8EA;
+  --color-ruby-500: #C8102E;
+  --color-ruby-600: #C8102E;
+  --color-ai-50: #F1E0FF;
+  --color-ai-500: #9327FF;
+  --color-ai-700: #7417D9;
+}
+
+:root {
+  --ui-primary: #0078C0;
+  --ui-success: #248569;
+  --ui-warning: #A35A12;
+  --ui-error: #C8102E;
+  --ui-text: #21232A;
+  --ui-text-highlighted: #21232A;
+  --ui-text-toned: #3D404F;
+  --ui-text-muted: #6F748C;
+  --ui-text-dimmed: #989EB7;
+  --ui-border: #E4E8F5;
+  --ui-border-muted: #EDF0F8;
+  --ui-border-accented: #CED3E6;
+  --ui-bg: #FFFFFF;
+  --ui-bg-muted: #F8FAFF;
+  --ui-bg-elevated: #EDF0F8;
+  --ui-bg-accented: #E4E8F5;
+  --ui-radius: 0.375rem;
+
+  /* Block color tokens: text / background pairs from the "Block states" mockup */
+  --text-gray: #6F748C; --bg-gray: #EDF0F8;
+  --text-red: #C8102E; --bg-red: #FFE8EA;
+  --text-orange: #B44E06; --bg-orange: #FFE9DA;
+  --text-yellow: #A35A12; --bg-yellow: #FFF3D5;
+  --text-green: #248569; --bg-green: #ECF9F5;
+  --text-teal: #00807F; --bg-teal: #DDF6F4;
+  --text-blue: #0078C0; --bg-blue: #E3F6FF;
+  --text-purple: #7417D9; --bg-purple: #F1E0FF;
+  --text-pink: #C2185B; --bg-pink: #FFE3EE;
+}
+
+@import "./editor.css";

@@ -1,0 +1,296 @@
+{
+  "common": {
+    "cancel": "Annuler",
+    "create": "Créer",
+    "apply": "Appliquer",
+    "done": "Terminé",
+    "retry": "Réessayer"
+  },
+  "locale": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "error": {
+    "notFoundTitle": "Page introuvable",
+    "notFoundText": "Cette page n'existe pas ou vous n'y avez pas accès.",
+    "genericTitle": "Une erreur est survenue",
+    "genericText": "Réessayez dans un instant.",
+    "backHome": "Retour à l'accueil"
+  },
+  "errors": {
+    "generic": "Une erreur est survenue. Réessayez.",
+    "network": "Connexion au serveur impossible. Vérifiez votre réseau.",
+    "unauthorized": "Votre session a expiré. Reconnectez-vous.",
+    "invalid_credentials": "E-mail ou mot de passe incorrect.",
+    "email_taken": "Un compte existe déjà avec cet e-mail.",
+    "registration_closed": "Les inscriptions sont fermées.",
+    "too_many_attempts": "Trop de tentatives. Patientez quelques minutes.",
+    "invalid_input": "Certaines informations ne sont pas valides.",
+    "not_found": "Cet élément n'existe pas ou plus.",
+    "page_cycle": "Une page ne peut pas être déplacée dans elle-même.",
+    "upload_incomplete": "L'envoi du fichier n'est pas terminé.",
+    "upload_failed": "L'envoi du fichier a échoué.",
+    "unsupported_image": "Format non pris en charge. Utilisez PNG, JPEG, GIF, WebP ou AVIF.",
+    "file_too_large": "Le fichier dépasse 25 Mo."
+  },
+  "auth": {
+    "login": "Se connecter",
+    "loginTitle": "Connexion à Folio",
+    "register": "Créer un compte",
+    "registerTitle": "Créer votre compte",
+    "logout": "Se déconnecter",
+    "name": "Nom",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "passwordHelp": "{n} caractères minimum.",
+    "noAccount": "Pas encore de compte ?",
+    "hasAccount": "Déjà un compte ?"
+  },
+  "team": {
+    "personalName": "Espace {name}",
+    "switch": "Changer d'équipe, équipe actuelle : {name}",
+    "create": "Créer une équipe",
+    "createHelp": "Chaque équipe a ses propres pages, isolées des autres.",
+    "name": "Nom de l'équipe",
+    "none": "Vous n'appartenez à aucune équipe."
+  },
+  "nav": {
+    "main": "Navigation principale",
+    "breadcrumb": "Fil d'Ariane",
+    "skip": "Aller au contenu",
+    "openMenu": "Ouvrir le menu",
+    "pages": "Pages",
+    "noPages": "Aucune page pour l'instant.",
+    "expand": "Déplier {title}",
+    "collapse": "Replier {title}"
+  },
+  "page": {
+    "new": "Nouvelle page",
+    "newChild": "Nouvelle sous-page",
+    "newChildOf": "Nouvelle sous-page dans {title}",
+    "untitled": "Sans titre",
+    "titleLabel": "Titre de la page",
+    "rename": "Renommer",
+    "changeIcon": "Changer l'icône",
+    "changeIconOf": "Changer l'icône de {title}",
+    "options": "Plus d'options",
+    "optionsOf": "Options de {title}",
+    "moveTo": "Déplacer vers…",
+    "moveTitle": "Déplacer « {title} »",
+    "moveHelp": "Choisissez la page qui la contiendra.",
+    "moveSearch": "Filtrer les pages",
+    "moveRoot": "Racine de l'équipe",
+    "trash": "Mettre à la corbeille",
+    "emptyTeamTitle": "Votre espace est prêt",
+    "emptyTeamText": "Créez une première page pour commencer à écrire."
+  },
+  "picker": {
+    "color": "Couleur",
+    "icon": "Icône",
+    "colors": {
+      "sky": "Bleu ciel",
+      "violet": "Violet",
+      "orange": "Orange",
+      "green": "Vert",
+      "blue": "Bleu",
+      "pink": "Rose",
+      "teal": "Turquoise",
+      "amber": "Ambre",
+      "lime": "Vert clair"
+    }
+  },
+  "trash": {
+    "title": "Corbeille",
+    "help": "Les sous-pages sont supprimées et restaurées avec leur page.",
+    "empty": "La corbeille est vide.",
+    "restore": "Restaurer",
+    "purge": "Supprimer",
+    "confirmPurge": "Supprimer définitivement ?",
+    "deletedOn": "Supprimée le {date}",
+    "moved": "Page mise à la corbeille",
+    "undo": "Annuler",
+    "banner": "Cette page est dans la corbeille. Elle est en lecture seule."
+  },
+  "sync": {
+    "connecting": "Connexion…",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "offline": "Hors ligne : gardez cet onglet ouvert",
+    "denied": "Accès refusé à ce document"
+  },
+  "editor": {
+    "label": "Contenu de la page",
+    "placeholder": {
+      "paragraph": "Tapez « / » pour les commandes",
+      "heading": "Titre {level}",
+      "details": "Titre du bloc dépliable"
+    },
+    "groups": {
+      "text": "Texte",
+      "lists": "Listes",
+      "emphasis": "Mise en valeur",
+      "media": "Médias"
+    },
+    "slash": {
+      "label": "Insérer un bloc"
+    },
+    "blocks": {
+      "paragraph": {
+        "label": "Texte",
+        "hint": "Paragraphe simple",
+        "shortcut": "texte",
+        "keywords": "paragraphe"
+      },
+      "heading1": {
+        "label": "Titre 1",
+        "hint": "Grand titre",
+        "shortcut": "h1",
+        "keywords": "titre1 entête"
+      },
+      "heading2": {
+        "label": "Titre 2",
+        "hint": "Titre de section",
+        "shortcut": "h2",
+        "keywords": "titre2 entête"
+      },
+      "heading3": {
+        "label": "Titre 3",
+        "hint": "Sous-titre",
+        "shortcut": "h3",
+        "keywords": "titre3 entête"
+      },
+      "blockquote": {
+        "label": "Citation",
+        "hint": "Mettre une phrase en exergue",
+        "shortcut": "citation",
+        "keywords": "quote"
+      },
+      "bulletList": {
+        "label": "Liste à puces",
+        "hint": "Énumérer sans ordre",
+        "shortcut": "puces",
+        "keywords": "liste"
+      },
+      "orderedList": {
+        "label": "Liste numérotée",
+        "hint": "Énumérer dans l'ordre",
+        "shortcut": "numéros",
+        "keywords": "liste étapes"
+      },
+      "taskList": {
+        "label": "Liste à cocher",
+        "hint": "Suivre des tâches",
+        "shortcut": "todo",
+        "keywords": "tâches cases liste"
+      },
+      "details": {
+        "label": "Bloc dépliable",
+        "hint": "Masquer un détail",
+        "shortcut": "déplier",
+        "keywords": "toggle accordéon replier"
+      },
+      "callout": {
+        "label": "Encadré",
+        "hint": "Info, attention, astuce ou danger",
+        "shortcut": "encadré",
+        "keywords": "info attention astuce danger alerte"
+      },
+      "codeBlock": {
+        "label": "Code",
+        "hint": "Avec coloration syntaxique",
+        "shortcut": "code",
+        "keywords": "programme snippet"
+      },
+      "equation": {
+        "label": "Équation",
+        "hint": "Formule en LaTeX",
+        "shortcut": "équation",
+        "keywords": "math latex formule"
+      },
+      "horizontalRule": {
+        "label": "Séparateur",
+        "hint": "Ligne horizontale",
+        "shortcut": "séparateur",
+        "keywords": "ligne hr"
+      },
+      "image": {
+        "label": "Image",
+        "hint": "Envoyer une image avec légende",
+        "shortcut": "image",
+        "keywords": "photo illustration"
+      }
+    },
+    "block": {
+      "add": "Ajouter un bloc en dessous",
+      "addHelp": "Ajouter un bloc en dessous",
+      "handle": "Déplacer ou ouvrir le menu du bloc",
+      "handleHelp": "Clic pour le menu · Glisser pour déplacer",
+      "turnInto": "Convertir en",
+      "color": "Couleur",
+      "duplicate": "Dupliquer",
+      "copyLink": "Copier le lien du bloc",
+      "linkCopied": "Lien copié",
+      "delete": "Supprimer"
+    },
+    "selection": {
+      "label": "Actions sur la sélection",
+      "count": "{n} bloc | {n} blocs",
+      "delete": "Supprimer la sélection"
+    },
+    "format": {
+      "label": "Mise en forme",
+      "bold": "Gras",
+      "italic": "Italique",
+      "underline": "Souligné",
+      "strike": "Barré",
+      "code": "Code",
+      "link": "Lien",
+      "linkAddress": "Adresse du lien",
+      "color": "Couleur"
+    },
+    "colors": {
+      "text": "Texte",
+      "background": "Fond",
+      "textOf": "Texte : {color}",
+      "backgroundOf": "Fond : {color}",
+      "default": "par défaut",
+      "gray": "gris",
+      "red": "rouge",
+      "orange": "orange",
+      "yellow": "jaune",
+      "green": "vert",
+      "teal": "turquoise",
+      "blue": "bleu",
+      "purple": "violet",
+      "pink": "rose"
+    },
+    "callout": {
+      "change": "Changer le type d'encadré, actuel : {type}",
+      "info": "Information",
+      "warning": "Attention",
+      "tip": "Astuce",
+      "danger": "Danger"
+    },
+    "code": {
+      "language": "Langage",
+      "auto": "Détection automatique",
+      "copy": "Copier",
+      "copied": "Copié"
+    },
+    "equation": {
+      "edit": "Modifier l'équation",
+      "empty": "Équation vide : cliquez pour écrire",
+      "source": "Source LaTeX"
+    },
+    "image": {
+      "alt": "Image sans légende",
+      "pick": "Cliquer ou glisser une image",
+      "uploading": "Envoi…",
+      "failed": "Échec de l'envoi : cliquer pour réessayer",
+      "unavailable": "Image indisponible",
+      "external": "Image externe non importée : cliquer pour la remplacer",
+      "caption": "Ajouter une légende"
+    }
+  }
+}

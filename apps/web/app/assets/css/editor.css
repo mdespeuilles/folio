@@ -1,0 +1,104 @@
+/* ---- Document typography (mockups: "Éditeur de page", "Catalogue des blocs") ---- */
+.folio-doc { outline: none; font-size: 16px; line-height: 1.65; color: #21232A; min-height: 50vh; padding-bottom: 30vh; caret-color: #21232A; }
+.folio-doc > * { margin: 0 -12px; padding: 4px 12px; border-radius: 8px; }
+.folio-doc p { overflow-wrap: anywhere; }
+.folio-doc h1, .folio-doc h2, .folio-doc h3 { overflow-wrap: anywhere; }
+.folio-doc h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; margin-top: 28px; }
+.folio-doc h2 { font-size: 22px; font-weight: 650; line-height: 1.3; margin-top: 24px; }
+.folio-doc h3 { font-size: 18px; font-weight: 600; line-height: 1.35; margin-top: 18px; }
+.folio-doc > :first-child { margin-top: 0; }
+.folio-doc a { color: #0078C0; text-decoration: underline; text-decoration-color: #8FDBFF; text-underline-offset: 3px; cursor: pointer; }
+.folio-doc a:hover { color: #005E99; }
+.folio-doc :not(pre) > code { font-family: var(--font-mono); font-size: 13px; padding: 1px 5px; border-radius: 5px; background: #FFE3EE; color: #C2185B; }
+.folio-doc mark { color: inherit; padding: 0 2px; border-radius: 3px; background: var(--bg-yellow); }
+.folio-doc blockquote { position: relative; font-size: 17px; }
+.folio-doc blockquote::before { content: ''; position: absolute; left: 12px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: #21232A; }
+.folio-doc blockquote > * { padding-left: 16px; }
+.folio-doc hr { border: 0; height: 17px; padding: 0; margin: 4px 0; background: linear-gradient(#E4E8F5, #E4E8F5) center / 100% 1px no-repeat; }
+.folio-doc hr.ProseMirror-selectednode { background-color: rgba(0, 181, 255, 0.15); }
+
+/* Lists */
+.folio-doc ul:not([data-type]) { list-style: disc; padding-left: 34px; }
+.folio-doc ul:not([data-type]) ul:not([data-type]) { list-style: circle; }
+.folio-doc ol { list-style: decimal; padding-left: 34px; }
+.folio-doc ol ol { list-style: lower-alpha; }
+.folio-doc li ul:not([data-type]), .folio-doc li ol { padding-left: 22px; }
+.folio-doc li { padding: 1px 0; border-radius: 6px; }
+.folio-doc ul[data-type="taskList"] { list-style: none; }
+.folio-doc ul[data-type="taskList"] ul[data-type="taskList"] { padding-left: 0; }
+.folio-doc li[data-checked] { display: flex; gap: 10px; align-items: flex-start; }
+.folio-doc li[data-checked] > label { flex: none; display: flex; height: 26px; align-items: center; user-select: none; }
+.folio-doc li[data-checked] > label > span { display: none; }
+.folio-doc li[data-checked] input { width: 16px; height: 16px; accent-color: #0092D6; cursor: pointer; }
+.folio-doc li[data-checked] > div { flex: 1; min-width: 0; }
+.folio-doc li[data-checked="true"] > div > p:first-child { color: #6F748C; text-decoration: line-through; }
+
+/* Toggle block */
+.folio-doc [data-type="details"] { display: flex; gap: 8px; }
+.folio-doc [data-type="details"] > button { flex: none; width: 22px; height: 26px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.folio-doc [data-type="details"] > button:hover { background: #EDF0F8; }
+.folio-doc [data-type="details"] > button::before { content: ''; border-left: 7px solid #3D404F; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform 120ms; }
+.folio-doc [data-type="details"].is-open > button::before { transform: rotate(90deg); }
+.folio-doc [data-type="details"] > div { flex: 1; min-width: 0; }
+.folio-doc [data-type="details"] summary { list-style: none; font-weight: 500; }
+.folio-doc [data-type="detailsContent"] { color: #3D404F; }
+
+/* Callout */
+.folio-callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; margin: 6px 0; font-size: 15px; }
+.folio-callout > [data-node-view-content] { flex: 1; min-width: 0; }
+.folio-callout[data-variant="info"] { background: #E3F6FF; --tone: #0078C0; }
+.folio-callout[data-variant="warning"] { background: #FFF6DB; --tone: #A35A12; }
+.folio-callout[data-variant="tip"] { background: #ECF9F5; --tone: #248569; }
+.folio-callout[data-variant="danger"] { background: #FFE8EA; --tone: #C8102E; }
+
+/* Code */
+.folio-code { padding: 0; border-radius: 10px; background: #1E2230; overflow: hidden; margin: 6px 0; }
+.folio-code pre { margin: 0; padding: 12px 14px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; color: #E4E8F5; overflow-x: auto; caret-color: #fff; tab-size: 2; }
+.folio-code code { font-family: inherit; white-space: pre; }
+.hljs-comment, .hljs-quote { color: #8A91AD; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type { color: #C792EA; }
+.hljs-title, .hljs-section, .hljs-function { color: #82AAFF; }
+.hljs-string, .hljs-regexp, .hljs-addition { color: #A5E075; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: #F78C6C; }
+.hljs-attr, .hljs-attribute, .hljs-property, .hljs-params, .hljs-variable, .hljs-template-variable { color: #F2C46D; }
+.hljs-name, .hljs-meta, .hljs-selector-class, .hljs-selector-id { color: #89DDFF; }
+.hljs-deletion { color: #FF8A9A; }
+
+/* Image */
+.folio-image { margin: 8px 0; }
+.folio-image figcaption { font-size: 13px; color: #6F748C; text-align: center; min-height: 22px; padding-top: 6px; outline: none; }
+.folio-image img { display: block; max-width: 100%; max-height: 640px; margin: 0 auto; border-radius: 10px; }
+
+/* Selection, drag and drop, placeholder */
+.folio-doc ::selection { background: rgba(0, 181, 255, 0.22); }
+.folio-doc.ProseMirror-noderangeselection *::selection { background: transparent; }
+.folio-doc .ProseMirror-selectednoderange, .folio-doc .ProseMirror-selectednode:not(hr) { background-color: rgba(0, 181, 255, 0.15); border-radius: 8px; }
+.folio-doc .ProseMirror-selectednode img { outline: 3px solid #00B5FF; }
+.folio-dropcursor { border-radius: 2px; }
+.folio-doc .is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: #767B94; pointer-events: none; }
+.folio-doc [data-type="detailsSummary"].is-empty::before, .folio-doc summary.is-empty::before { content: attr(data-placeholder); }
+.folio-doc [data-block-flash] { animation: folio-flash 1.6s ease-out; }
+@keyframes folio-flash { from { background-color: rgba(0, 181, 255, 0.3); } }
+.ProseMirror-gapcursor { display: none; position: relative; }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.ProseMirror-gapcursor::after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid #21232A; }
+
+/* Color tokens */
+[data-text-color="gray"], .folio-doc [data-block-color="gray"] { color: var(--text-gray); }
+.folio-doc mark[data-highlight="gray"], .folio-doc [data-block-background="gray"] { background-color: var(--bg-gray); }
+[data-text-color="red"], .folio-doc [data-block-color="red"] { color: var(--text-red); }
+.folio-doc mark[data-highlight="red"], .folio-doc [data-block-background="red"] { background-color: var(--bg-red); }
+[data-text-color="orange"], .folio-doc [data-block-color="orange"] { color: var(--text-orange); }
+.folio-doc mark[data-highlight="orange"], .folio-doc [data-block-background="orange"] { background-color: var(--bg-orange); }
+[data-text-color="yellow"], .folio-doc [data-block-color="yellow"] { color: var(--text-yellow); }
+.folio-doc mark[data-highlight="yellow"], .folio-doc [data-block-background="yellow"] { background-color: var(--bg-yellow); }
+[data-text-color="green"], .folio-doc [data-block-color="green"] { color: var(--text-green); }
+.folio-doc mark[data-highlight="green"], .folio-doc [data-block-background="green"] { background-color: var(--bg-green); }
+[data-text-color="teal"], .folio-doc [data-block-color="teal"] { color: var(--text-teal); }
+.folio-doc mark[data-highlight="teal"], .folio-doc [data-block-background="teal"] { background-color: var(--bg-teal); }
+[data-text-color="blue"], .folio-doc [data-block-color="blue"] { color: var(--text-blue); }
+.folio-doc mark[data-highlight="blue"], .folio-doc [data-block-background="blue"] { background-color: var(--bg-blue); }
+[data-text-color="purple"], .folio-doc [data-block-color="purple"] { color: var(--text-purple); }
+.folio-doc mark[data-highlight="purple"], .folio-doc [data-block-background="purple"] { background-color: var(--bg-purple); }
+[data-text-color="pink"], .folio-doc [data-block-color="pink"] { color: var(--text-pink); }
+.folio-doc mark[data-highlight="pink"], .folio-doc [data-block-background="pink"] { background-color: var(--bg-pink); }

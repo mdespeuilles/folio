@@ -1,0 +1,296 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "create": "Create",
+    "apply": "Apply",
+    "done": "Done",
+    "retry": "Try again"
+  },
+  "locale": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "error": {
+    "notFoundTitle": "Page not found",
+    "notFoundText": "This page does not exist or you cannot access it.",
+    "genericTitle": "Something went wrong",
+    "genericText": "Please try again in a moment.",
+    "backHome": "Back to home"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "network": "Cannot reach the server. Check your network.",
+    "unauthorized": "Your session has expired. Please sign in again.",
+    "invalid_credentials": "Wrong email or password.",
+    "email_taken": "An account already exists with this email.",
+    "registration_closed": "Registration is closed.",
+    "too_many_attempts": "Too many attempts. Please wait a few minutes.",
+    "invalid_input": "Some of the information is not valid.",
+    "not_found": "This item does not exist anymore.",
+    "page_cycle": "A page cannot be moved into itself.",
+    "upload_incomplete": "The file upload is not complete.",
+    "upload_failed": "The file upload failed.",
+    "unsupported_image": "Unsupported format. Use PNG, JPEG, GIF, WebP or AVIF.",
+    "file_too_large": "The file is larger than 25 MB."
+  },
+  "auth": {
+    "login": "Sign in",
+    "loginTitle": "Sign in to Folio",
+    "register": "Create an account",
+    "registerTitle": "Create your account",
+    "logout": "Sign out",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "passwordHelp": "At least {n} characters.",
+    "noAccount": "No account yet?",
+    "hasAccount": "Already have an account?"
+  },
+  "team": {
+    "personalName": "{name}'s space",
+    "switch": "Switch team, current team: {name}",
+    "create": "Create a team",
+    "createHelp": "Each team has its own pages, isolated from the others.",
+    "name": "Team name",
+    "none": "You do not belong to any team."
+  },
+  "nav": {
+    "main": "Main navigation",
+    "breadcrumb": "Breadcrumb",
+    "skip": "Skip to content",
+    "openMenu": "Open menu",
+    "pages": "Pages",
+    "noPages": "No pages yet.",
+    "expand": "Expand {title}",
+    "collapse": "Collapse {title}"
+  },
+  "page": {
+    "new": "New page",
+    "newChild": "New subpage",
+    "newChildOf": "New subpage in {title}",
+    "untitled": "Untitled",
+    "titleLabel": "Page title",
+    "rename": "Rename",
+    "changeIcon": "Change icon",
+    "changeIconOf": "Change the icon of {title}",
+    "options": "More options",
+    "optionsOf": "Options for {title}",
+    "moveTo": "Move to…",
+    "moveTitle": "Move “{title}”",
+    "moveHelp": "Choose the page that will contain it.",
+    "moveSearch": "Filter pages",
+    "moveRoot": "Team root",
+    "trash": "Move to trash",
+    "emptyTeamTitle": "Your space is ready",
+    "emptyTeamText": "Create a first page to start writing."
+  },
+  "picker": {
+    "color": "Color",
+    "icon": "Icon",
+    "colors": {
+      "sky": "Sky blue",
+      "violet": "Violet",
+      "orange": "Orange",
+      "green": "Green",
+      "blue": "Blue",
+      "pink": "Pink",
+      "teal": "Teal",
+      "amber": "Amber",
+      "lime": "Lime"
+    }
+  },
+  "trash": {
+    "title": "Trash",
+    "help": "Subpages are deleted and restored with their page.",
+    "empty": "The trash is empty.",
+    "restore": "Restore",
+    "purge": "Delete",
+    "confirmPurge": "Delete forever?",
+    "deletedOn": "Deleted on {date}",
+    "moved": "Page moved to trash",
+    "undo": "Undo",
+    "banner": "This page is in the trash. It is read-only."
+  },
+  "sync": {
+    "connecting": "Connecting…",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "offline": "Offline: keep this tab open",
+    "denied": "Access to this document was denied"
+  },
+  "editor": {
+    "label": "Page content",
+    "placeholder": {
+      "paragraph": "Type “/” for commands",
+      "heading": "Heading {level}",
+      "details": "Toggle title"
+    },
+    "groups": {
+      "text": "Text",
+      "lists": "Lists",
+      "emphasis": "Emphasis",
+      "media": "Media"
+    },
+    "slash": {
+      "label": "Insert a block"
+    },
+    "blocks": {
+      "paragraph": {
+        "label": "Text",
+        "hint": "Plain paragraph",
+        "shortcut": "text",
+        "keywords": "paragraph"
+      },
+      "heading1": {
+        "label": "Heading 1",
+        "hint": "Large heading",
+        "shortcut": "h1",
+        "keywords": "title heading1"
+      },
+      "heading2": {
+        "label": "Heading 2",
+        "hint": "Section heading",
+        "shortcut": "h2",
+        "keywords": "title heading2"
+      },
+      "heading3": {
+        "label": "Heading 3",
+        "hint": "Small heading",
+        "shortcut": "h3",
+        "keywords": "title heading3"
+      },
+      "blockquote": {
+        "label": "Quote",
+        "hint": "Highlight a sentence",
+        "shortcut": "quote",
+        "keywords": "citation"
+      },
+      "bulletList": {
+        "label": "Bulleted list",
+        "hint": "Unordered items",
+        "shortcut": "bullets",
+        "keywords": "list"
+      },
+      "orderedList": {
+        "label": "Numbered list",
+        "hint": "Ordered items",
+        "shortcut": "numbers",
+        "keywords": "list steps"
+      },
+      "taskList": {
+        "label": "To-do list",
+        "hint": "Track tasks",
+        "shortcut": "todo",
+        "keywords": "tasks checkbox list"
+      },
+      "details": {
+        "label": "Toggle",
+        "hint": "Hide details",
+        "shortcut": "toggle",
+        "keywords": "collapse accordion"
+      },
+      "callout": {
+        "label": "Callout",
+        "hint": "Info, warning, tip or danger",
+        "shortcut": "callout",
+        "keywords": "info warning tip danger alert"
+      },
+      "codeBlock": {
+        "label": "Code",
+        "hint": "With syntax highlighting",
+        "shortcut": "code",
+        "keywords": "program snippet"
+      },
+      "equation": {
+        "label": "Equation",
+        "hint": "LaTeX formula",
+        "shortcut": "equation",
+        "keywords": "math latex formula"
+      },
+      "horizontalRule": {
+        "label": "Divider",
+        "hint": "Horizontal line",
+        "shortcut": "divider",
+        "keywords": "line hr separator"
+      },
+      "image": {
+        "label": "Image",
+        "hint": "Upload an image with a caption",
+        "shortcut": "image",
+        "keywords": "photo picture"
+      }
+    },
+    "block": {
+      "add": "Add a block below",
+      "addHelp": "Add a block below",
+      "handle": "Drag or open the block menu",
+      "handleHelp": "Click for menu · Drag to move",
+      "turnInto": "Turn into",
+      "color": "Color",
+      "duplicate": "Duplicate",
+      "copyLink": "Copy link to block",
+      "linkCopied": "Link copied",
+      "delete": "Delete"
+    },
+    "selection": {
+      "label": "Selection actions",
+      "count": "{n} block | {n} blocks",
+      "delete": "Delete selection"
+    },
+    "format": {
+      "label": "Formatting",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "code": "Code",
+      "link": "Link",
+      "linkAddress": "Link address",
+      "color": "Color"
+    },
+    "colors": {
+      "text": "Text",
+      "background": "Background",
+      "textOf": "Text: {color}",
+      "backgroundOf": "Background: {color}",
+      "default": "default",
+      "gray": "gray",
+      "red": "red",
+      "orange": "orange",
+      "yellow": "yellow",
+      "green": "green",
+      "teal": "teal",
+      "blue": "blue",
+      "purple": "purple",
+      "pink": "pink"
+    },
+    "callout": {
+      "change": "Change callout type, current: {type}",
+      "info": "Information",
+      "warning": "Warning",
+      "tip": "Tip",
+      "danger": "Danger"
+    },
+    "code": {
+      "language": "Language",
+      "auto": "Auto-detect",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "equation": {
+      "edit": "Edit equation",
+      "empty": "Empty equation: click to write",
+      "source": "LaTeX source"
+    },
+    "image": {
+      "alt": "Image without caption",
+      "pick": "Click or drop an image",
+      "uploading": "Uploading…",
+      "failed": "Upload failed: click to try again",
+      "unavailable": "Image unavailable",
+      "external": "External image not imported: click to replace it",
+      "caption": "Add a caption"
+    }
+  }
+}
