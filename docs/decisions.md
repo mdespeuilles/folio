@@ -1,0 +1,53 @@
+# Décisions d'architecture
+
+Une entrée par décision prise en cours de route : le choix, la raison, la conséquence.
+
+## Étape 1
+
+### Dépendances et licences
+- **`pg` au lieu de `postgres.js`** : `postgres.js` est sous Unlicense, hors liste.
+- Ajouts validés par Maxence (30/11/2026) : `pg`, `katex`, `lowlight`, `highlight.js`, `zod`, `eslint` + `@nuxt/eslint-config`, `esbuild`, `@iconify-json/lucide`, `happy-dom`, `@types/*`.
+- `marked` (MIT) est déclaré dans `packages/editor` : c'est déjà la dépendance de `@tiptap/markdown`. Il faut une instance privée, sinon les tokenizers s'accumulent dans l'instance globale.
+- Les polices Inter et JetBrains Mono sont sous SIL OFL 1.1 (accepté). Elles sont téléchargées au build et servies par l'app.
+- `pnpm licenses` contrôle tout l'arbre installé. Les exceptions, toutes transitives de la stack imposée, sont dans `scripts/check-licenses.ts` : `lightningcss` (MPL-2.0, accepté), `caniuse-lite`, `argparse`, `tosource`, `@speed-highlight/core`, `vaul-vue` (MIT d'après son dépôt), et trois paquets de données du linter.
+- TypeScript 6.0 : `typescript-eslint` ne prend pas encore en charge TypeScript 7.
+
+### Accès aux données
+- `@folio/db` n'exporte pas Drizzle. Les données métier ne s'atteignent que par `withTeam(teamId, …)`, qui ouvre une transaction, pose `app.team_id` (équivalent de `SET LOCAL`) et donne des dépôts filtrés. ESLint interdit `drizzle-orm` et `pg` hors de `packages/db`.
+- Deux rôles Postgres : `folio_owner` (migrations) et `folio_app` (sans BYPASSRLS, ne possède aucune table). `web` et `collab` refusent de démarrer avec un rôle trop puissant (en développement, `web` affiche seulement l'erreur).
+- `teams` et `team_members` ont une politique de lecture supplémentaire par `app.user_id`, nécessaire pour lister ses équipes. L'écriture reste limitée à l'équipe du contexte.
+- `users` est la seule table globale, sans RLS.
+- Seules les tables utiles à l'étape 1 existent. Un test échoue si une nouvelle table n'a pas de `team_id` NOT NULL et indexé, et une RLS forcée.
+
+### API
+- Les routes métier sont sous `/api/t/:team/…` : l'équipe vient de l'URL, pas de la session. Deux onglets peuvent être ouverts sur deux équipes. La session ne mémorise que la dernière équipe, pour la redirection.
+- `defineTeamHandler` est l'entrée unique de ces routes. Un test échoue si une route n'a pas son cas d'isolation.
+- Le slug d'équipe porte un suffixe aléatoire : la RLS empêche de vérifier qu'un slug est pris par une autre équipe.
+- Les invités (`guest`) reçoivent une 404 partout, car aucune page ne peut encore leur être partagée (étape 7).
+- `nuxt-auth-utils` 0.6 utilise `NUXT_APP_SECRET` ; `NUXT_SESSION_PASSWORD` n'existe plus.
+
+### Pages
+- `position` est un entier, renuméroté à chaque déplacement. Un verrou consultatif par équipe empêche deux déplacements simultanés de créer un cycle.
+- Mettre une page à la corbeille donne la même date à tout son sous-arbre ; la restauration ramène exactement cet ensemble.
+- À la suppression définitive, un fichier encore affiché par une autre page lui est rattaché ; sinon son objet S3 est supprimé après le commit.
+- Le titre est en base et non dans le document Yjs. Les onglets ouverts sur la page sont prévenus par un message `meta-changed`, les autres se mettent à jour au retour du focus.
+
+### Temps réel
+- Le jeton collab est un HMAC-SHA256 de 60 secondes (`@folio/db/collab-token`), redemandé à chaque reconnexion. L'appartenance et la page sont revérifiées en base à la connexion.
+- Le premier paragraphe est créé par le serveur, et l'éditeur n'est monté qu'après la synchronisation : deux onglets ne créent jamais chacun le leur.
+- Un document quitté avec des changements non envoyés reste ouvert en mémoire jusqu'à leur envoi. Fermer l'onglet affiche un avertissement.
+- L'enregistrement en base a lieu au plus tard 10 secondes après une frappe, et dès que le dernier onglet se ferme. En cas d'échec il est retenté ; le document reste en mémoire.
+- Limite : retirer un membre ne coupe pas ses connexions déjà ouvertes (à traiter à l'étape 7).
+
+### Éditeur
+- Les couleurs sont stockées sous forme de noms (`red`, `blue`…), jamais de code hexadécimal.
+- Markdown : encadrés en alertes GitHub (`> [!NOTE]`), bloc dépliable en `<details>`, image en `![légende](folio-file:<id>)`, couleurs en HTML. Les couleurs de bloc et les ids n'existent que dans le JSON.
+- Limite : sans DOM, `@tiptap/markdown` lit le HTML en ligne (couleurs de texte) comme du texte. À régler avant l'import côté serveur (étapes 2 et 5).
+- Une image collée depuis un autre site est copiée dans notre S3 si le navigateur peut la lire. Sinon un emplacement garde son adresse. Le SVG est refusé, car il peut contenir du script.
+
+### Stockage
+- `S3_PUBLIC_ENDPOINT` (facultatif) s'ajoute aux variables S3 : dans Docker, le navigateur ne peut pas joindre `http://s3:9000`.
+- Le bucket reste privé. La taille et le type du fichier font partie de la signature d'envoi, et l'envoi est confirmé par un `HEAD`.
+
+### Docker
+- Un service ponctuel `migrate` s'ajoute à la liste prévue ; `web` et `collab` l'attendent. `s3-init` réutilise la même image plutôt que `minio/mc` (AGPL).
