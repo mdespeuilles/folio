@@ -1,0 +1,89 @@
+import pg from 'pg'
+import { afterAll, beforeAll, expect, inject, it } from 'vitest'
+import { createDatabase } from '../../packages/db/src/index.ts'
+import { contentFromJson } from '../../packages/editor/src/index.ts'
+import { ApiClient } from '../support/client.ts'
+
+const client = new pg.Client({ connectionString: inject('databaseUrl') })
+const database = createDatabase(inject('databaseUrl'))
+let a: ApiClient
+let b: ApiClient
+let page: string
+beforeAll(async () => {
+  await client.connect()
+  a = await ApiClient.register(inject('baseUrl'), 'ada')
+  b = await ApiClient.register(inject('baseUrl'), 'bea')
+  page = (await b.request('POST', b.api('/pages'), { title: 'B' })).data.id
+})
+afterAll(() => Promise.all([client.end(), database.close()]))
+
+const scoped = async (teamId: string, query: string, params: unknown[] = []) => {
+  await client.query('begin')
+  try {
+    await client.query(`select set_config('app.team_id', $1, true)`, [teamId])
+    return await client.query(query, params)
+  }
+  finally { await client.query('rollback') }
+}
+
+it('every business table has an indexed, mandatory team_id and forced row level security', async () => {
+  const { rows } = await client.query(`
+    select c.relname as name, c.relrowsecurity and c.relforcerowsecurity as rls,
+      (select a.attnotnull from pg_attribute a where a.attrelid = c.oid and a.attname = 'team_id') as team_id,
+      exists (select 1 from pg_index i join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[0]
+        where i.indrelid = c.oid and a.attname = 'team_id') as indexed
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`)
+  expect(rows.length).toBeGreaterThanOrEqual(5)
+  for (const { name, rls, team_id: teamId, indexed } of rows) {
+    if (name === 'users') continue
+    expect(rls, `${name}: RLS`).toBe(true)
+    if (name === 'teams') continue
+    expect(teamId, `${name}: team_id not null`).toBe(true)
+    expect(indexed, `${name}: team_id index`).toBe(true)
+  }
+})
+
+it('the application role cannot bypass RLS', async () => {
+  await database.assertRestrictedRole()
+})
+
+it('sees nothing without a scope', async () => {
+  for (const table of ['pages', 'files', 'teams', 'team_members']) {
+    expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0)
+  }
+})
+
+it('RLS alone blocks reads and writes across teams', async () => {
+  expect((await scoped(a.team.id, 'select 1 from pages where id = $1', [page])).rowCount).toBe(0)
+  expect((await scoped(a.team.id, `update pages set title = 'x' where id = $1`, [page])).rowCount).toBe(0)
+  expect((await scoped(a.team.id, 'delete from pages where id = $1', [page])).rowCount).toBe(0)
+  await expect(scoped(a.team.id, `insert into pages (team_id, ydoc, content_json) values ($1, '', '{}')`, [b.team.id])).rejects.toThrow(/row-level security/)
+  // Nobody can join another team by inserting a membership.
+  await expect(scoped(a.team.id, `insert into team_members (team_id, user_id, role) values ($1, $2, 'owner')`, [b.team.id, a.user.id])).rejects.toThrow(/row-level security/)
+})
+
+it('a page cannot have a parent in another team', async () => {
+  await expect(scoped(a.team.id, `insert into pages (team_id, parent_id, ydoc, content_json) values ($1, $2, '', '{}')`, [a.team.id, page])).rejects.toThrow(/pages_parent_fk/)
+})
+
+it('the data access layer filters by team and does not leak the scope between transactions', async () => {
+  await expect(database.withTeam(a.team.id, t => t.pages.get(page))).rejects.toThrow('not_found')
+  await expect(database.withTeam(a.team.id, t => t.pages.loadContent(page))).rejects.toThrow('not_found')
+  await expect(database.withTeam(a.team.id, t => t.pages.storeContent(page, contentFromJson()))).rejects.toThrow('not_found')
+  const [seenByA, seenByB] = await Promise.all([database.withTeam(a.team.id, t => t.pages.list()), database.withTeam(b.team.id, t => t.pages.list())])
+  expect(seenByA).toEqual([])
+  expect(seenByB.map(p => p.id)).toEqual([page])
+})
+
+it('handing over: purging a page keeps files shown by another page', async () => {
+  const owner = (await b.request('POST', b.api('/pages'), {})).data.id
+  const other = (await b.request('POST', b.api('/pages'), {})).data.id
+  const ids = [crypto.randomUUID(), crypto.randomUUID()] as const
+  await database.withTeam(b.team.id, async (t) => {
+    for (const id of ids) await t.files.create({ id, pageId: owner, s3Key: `teams/${b.team.id}/files/${id}`, filename: 'a.png', mime: 'image/png', size: 1 })
+    await t.pages.storeContent(other, contentFromJson({ type: 'doc', content: [{ type: 'image', attrs: { fileId: ids[0] } }] }))
+    await t.pages.trash(owner)
+    expect(await t.pages.purge(owner)).toEqual([`teams/${b.team.id}/files/${ids[1]}`])
+    expect((await t.files.get(ids[0])).pageId).toBe(other)
+  })
+})
