@@ -1,0 +1,100 @@
+# NAS deployment. TLS and public host names are handled by a reverse proxy outside this project.
+# docker compose --env-file docker/.env -f docker/compose.yml up -d --build
+name: folio
+
+x-s3: &s3
+  S3_ENDPOINT: http://s3:9000
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-folio}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+  S3_FORCE_PATH_STYLE: "true"
+x-database-url: &database-url postgres://folio_app:${DB_APP_PASSWORD:?}@db:5432/folio
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: folio_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      POSTGRES_DB: folio
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U folio_owner -d folio"]
+      interval: 5s
+      retries: 20
+
+  s3:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?}
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:?}
+    # S3 API only, for the reverse proxy. The console (9001) is never published.
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${S3_PORT:-9000}:9000"]
+    volumes: [s3:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      retries: 20
+
+  s3-init:
+    build: { context: .., dockerfile: docker/Dockerfile, target: tools }
+    command: ["node", "init.mjs"]
+    environment: *s3
+    depends_on:
+      s3: { condition: service_healthy }
+
+  migrate:
+    build: { context: .., dockerfile: docker/Dockerfile, target: tools }
+    environment:
+      DATABASE_OWNER_URL: postgres://folio_owner:${DB_OWNER_PASSWORD:?}@db:5432/folio
+      DATABASE_URL: *database-url
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: .., dockerfile: docker/Dockerfile, target: web }
+    restart: unless-stopped
+    environment:
+      <<: *s3
+      DATABASE_URL: *database-url
+      COLLAB_SECRET: ${COLLAB_SECRET:?}
+      NUXT_APP_SECRET: ${APP_SECRET:?}
+      NUXT_PUBLIC_COLLAB_URL: ${COLLAB_URL:?}
+      NUXT_REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+      NUXT_SESSION_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TRUST_PROXY: "true"
+      PORT: "3000"
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      retries: 6
+
+  collab:
+    build: { context: .., dockerfile: docker/Dockerfile, target: collab }
+    restart: unless-stopped
+    # Time to flush pending documents before being killed.
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: *database-url
+      COLLAB_SECRET: ${COLLAB_SECRET:?}
+      COLLAB_PORT: "3001"
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${COLLAB_PORT:-3001}:3001"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      retries: 6
+
+volumes:
+  db:
+  s3:
