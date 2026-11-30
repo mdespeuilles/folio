@@ -1,0 +1,39 @@
+{
+  "name": "folio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "dev:up": "docker compose --env-file .env -f docker/compose.dev.yml up -d --wait",
+    "dev:down": "docker compose --env-file .env -f docker/compose.dev.yml down",
+    "dev:setup": "pnpm dev:up && pnpm db:migrate && pnpm storage:init",
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm --filter './apps/*' build",
+    "db:generate": "pnpm --filter @folio/db generate",
+    "db:migrate": "node --env-file=.env packages/db/src/migrate.ts",
+    "storage:init": "node --env-file=.env packages/storage/src/init.ts",
+    "lint": "eslint . && node scripts/check-i18n.ts",
+    "licenses": "node scripts/check-licenses.ts",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
+    "test": "pnpm build && vitest run",
+    "test:e2e": "pnpm build && playwright test"
+  },
+  "devDependencies": {
+    "@hocuspocus/provider": "4.9.0",
+    "@nuxt/eslint-config": "1.17.0",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "happy-dom": "21.0.4",
+    "pg": "8.23.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  }
+}

@@ -1,0 +1,32 @@
+# Local development: only the backing services. The apps run with `pnpm dev`.
+name: folio-dev
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    ports: ["127.0.0.1:${DB_PORT:-5440}:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      retries: 30
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?}
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${S3_CORS_ORIGINS:-${APP_ORIGIN:?}}
+    ports:
+      - "127.0.0.1:${S3_PORT:-9010}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9011}:9001"
+    volumes: [s3:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      retries: 30
+volumes:
+  db:
+  s3:

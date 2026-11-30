@@ -1,0 +1,12 @@
+node_modules
+.nuxt
+.output
+dist
+.env
+.env.*
+!.env.example
+*.log
+test-results
+playwright-report
+.data
+.DS_Store
