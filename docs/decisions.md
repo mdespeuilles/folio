@@ -51,3 +51,7 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 
 ### Docker
 - Un service ponctuel `migrate` s'ajoute à la liste prévue ; `web` et `collab` l'attendent. `s3-init` réutilise la même image plutôt que `minio/mc` (AGPL).
+
+## Étape 2 (à venir)
+
+- La recherche Ctrl K, présente dans les maquettes mais absente de la feuille de route, est ajoutée à l'étape 2 (validé par Maxence). Elle s'appuie sur l'index plein texte créé à l'étape 1 ; la recherche sémantique reste à l'étape 6.
