@@ -1,4 +1,5 @@
 import type { Membership, TeamScope } from '@folio/db'
+import { deriveContent } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
 
 export interface McpContext {
@@ -24,5 +25,15 @@ export function withTitles(node: JSONContent, title: (id: string) => string | un
     ...node,
     ...(label ? { attrs: { ...attrs, label } } : {}),
     ...(node.content ? { content: node.content.map(child => withTitles(child, title, databaseTitle)) } : {}),
+  }
+}
+
+/** The page as people see it now; the last saved content when the collab server cannot be reached. */
+export async function readDocument(ctx: McpContext, pageId: string): Promise<JSONContent> {
+  await ctx.withTeam(({ pages }) => pages.getLive(pageId))
+  try { return await withLiveDocument(ctx, pageId, ({ doc }) => deriveContent(doc).contentJson as JSONContent) }
+  catch (error) {
+    if ((error as { statusCode?: number }).statusCode !== 503) throw error
+    return await ctx.withTeam(({ pages }) => pages.contentJson(pageId)) as JSONContent
   }
 }

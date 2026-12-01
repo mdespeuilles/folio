@@ -68,6 +68,16 @@ export function createStorage(config: StorageConfig) {
         Bucket, Key: key, ResponseContentType: options.mime, ResponseContentDisposition: disposition,
       }), { expiresIn: options.expiresIn ?? 300 })
     },
+    /** For what does not come from a browser (MCP). */
+    async put(teamId: string, key: string, body: Uint8Array, mime: string) {
+      assertTeamKey(teamId, key)
+      await internal.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: mime, ContentLength: body.length }))
+    },
+    async read(teamId: string, key: string): Promise<Buffer> {
+      assertTeamKey(teamId, key)
+      const object = await internal.send(new GetObjectCommand({ Bucket, Key: key }))
+      return Buffer.from(await object.Body!.transformToByteArray())
+    },
     async stat(teamId: string, key: string): Promise<{ size: number, mime?: string } | null> {
       assertTeamKey(teamId, key)
       try {

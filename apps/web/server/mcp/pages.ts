@@ -2,23 +2,14 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { annotatedMarkdown, blockOutline, contentFromJson, deleteBlock, deriveContent, insertBlocks, jsonToMarkdown, readMarkdownFile, replaceBlock, replaceDocument, writeDocument } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
 import { z } from 'zod'
-import { databaseUrl, type McpContext, pageUrl, ToolError, withTitles } from './context.ts'
+import { databaseUrl, type McpContext, pageUrl, readDocument, ToolError, withTitles } from './context.ts'
 import { answer, MAX_MARKDOWN } from './tools.ts'
 
 const id = z.uuid().describe('Id given by another tool')
-const markdown = z.string().max(MAX_MARKDOWN).describe('Markdown. Besides the usual syntax: GitHub alerts (> [!NOTE]) are callouts, $$…$$ is an equation, <details> is a toggle, [TOC] a table of contents, [Title](folio-page:<id>) mentions a page, [12 Dec](folio-date:2026-12-12) a date.')
+const markdown = z.string().max(MAX_MARKDOWN).describe('Markdown. Besides the usual syntax: GitHub alerts (> [!NOTE]) are callouts, $$…$$ is an equation, <details> is a toggle, [TOC] a table of contents, [Title](folio-page:<id>) mentions a page, [12 Dec](folio-date:2026-12-12) a date. ![caption](folio-file:<id>) shows an image of the team; an image from the web is not copied: use add_file.')
 const plain = (snippet: string) => snippet.replace(/[\u0001\u0002]/g, '') // eslint-disable-line no-control-regex
 
 export function registerPageTools(server: McpServer, ctx: McpContext) {
-  /** The page as people see it now; the last saved content when the collab server cannot be reached. */
-  async function readDocument(pageId: string): Promise<JSONContent> {
-    await ctx.withTeam(({ pages }) => pages.getLive(pageId))
-    try { return await withLiveDocument(ctx, pageId, ({ doc }) => deriveContent(doc).contentJson as JSONContent) }
-    catch (error) {
-      if ((error as { statusCode?: number }).statusCode !== 503) throw error
-      return await ctx.withTeam(({ pages }) => pages.contentJson(pageId)) as JSONContent
-    }
-  }
   async function editDocument<T>(pageId: string, change: (doc: JSONContent) => { doc: JSONContent, result: T }, title?: string): Promise<T> {
     await ctx.withTeam(({ pages }) => pages.getLive(pageId))
     return withLiveDocument(ctx, pageId, async ({ doc, notify }) => {
@@ -61,7 +52,7 @@ export function registerPageTools(server: McpServer, ctx: McpContext) {
     inputSchema: { page_id: id, nested_ids: z.boolean().default(false) },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, answer(async ({ page_id: pageId, nested_ids: nested }) => {
-    const doc = await readDocument(pageId)
+    const doc = await readDocument(ctx, pageId)
     return ctx.withTeam(async ({ pages, databases }) => {
       const all = await pages.list()
       const page = await pages.getLive(pageId)

@@ -15,7 +15,7 @@ Dernière mise à jour : 01/12/2026. Les règles et la feuille de route sont dan
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
-Dernière migration : `0009_oauth`. Dernière vérification complète, sur `b024a40` : lint, types, 275 tests Vitest, 69 parcours Playwright.
+Dernière migration : `0009_oauth`. Dernière vérification complète, le 01/12/2026 avec les outils de bases et de fichiers du MCP : lint, types, 291 tests Vitest, 69 parcours Playwright (sur macOS).
 
 ## Étape 5 : ce qui reste à valider
 
@@ -26,20 +26,18 @@ Fait sur le NAS, avec le vrai connecteur Claude (OAuth, par l'adresse seule, à 
 
 À faire :
 - [ ] confirmer que les blocs apparaissent en direct dans un onglet ouvert ;
+- [ ] créer et modifier une base (`create_database`, `update_database`) ;
+- [ ] fichiers : ajouter une image par son adresse, joindre un fichier, relire une image ;
 - [ ] lignes d'une base (`query_database`, `upsert_rows`) ;
 - [ ] `create_page`, `update_page`, `update_block`, `delete_block` ;
 - [ ] « Déconnecter » dans « Accès MCP » : l'accès tombe aussitôt ;
 - [ ] connexion depuis Claude Code, et par un jeton.
 
-## À reprendre en premier
+## Vient d'être fait
 
-Créer une base par le MCP est impossible aujourd'hui : la liste d'outils du cahier des charges ne le prévoit pas. Proposé le 01/12/2026, à confirmer avant de commencer :
-- **`create_database`** : dans une page, avec ses champs typés et une vue tableau ; insère le bloc dans la page par le document Yjs. Le document et la base ne sont pas dans la même transaction : ne pas laisser de base sans bloc si l'insertion échoue.
-- **`update_database`** : renommer, ajouter ou modifier un champ. Aucune suppression de champ ni de base.
+`create_database` et `update_database`, puis `list_files`, `get_file`, `add_file` et `create_upload` (01/12/2026), pas encore installés sur le NAS. Choix dans [decisions.md](decisions.md). Aucune migration, aucune dépendance. Pas prévu : renommer une option, gérer les vues, la couverture d'une page, supprimer.
 
-Ni migration ni dépendance prévues. Tests d'isolation obligatoires pour les deux outils.
-
-Ensuite, reprendre la validation ci-dessus avec une base.
+À faire ensuite : publier, mettre le NAS à jour, reconnecter Claude pour qu'il voie les nouveaux outils, puis reprendre la validation ci-dessus avec une base.
 
 ## Questions ouvertes
 
@@ -49,7 +47,7 @@ Ensuite, reprendre la validation ci-dessus avec une base.
 
 ## Limites connues
 
-- Le MCP ne supprime ni ne déplace de page, ne supprime pas de ligne, ne gère pas les fichiers.
+- Le MCP ne supprime ni ne déplace de page, ne supprime ni ligne, ni champ, ni base, ni fichier.
 - Cloudflare gratuit refuse les envois de plus de 100 Mo, alors que Folio accepte 200 Mo.
 - `docker/update.sh` sauvegarde la base, pas les images et fichiers (volume `s3`). Aucune sauvegarde périodique.
 - OAuth : seul Claude est autorisé par défaut (`MCP_OAUTH_HOSTS`) ; aucun autre programme en ligne n'a été essayé.

@@ -132,7 +132,7 @@ describe('tokens', () => {
   it('reach the chosen team, and no other', async () => {
     const tokens = await connect(a)
     expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'read write' })
-    expect((await mcp(tokens.access_token)).data.result.tools).toHaveLength(12)
+    expect((await mcp(tokens.access_token)).data.result.tools).toHaveLength(16)
     const made = await tool(tokens.access_token, 'create_page', { title: 'Par OAuth' })
     expect(made.isError).toBeFalsy()
     expect((await tool(tokens.access_token, 'search_pages', { query: 'Secret de B' })).content[0].text).not.toContain(pageB)
@@ -143,7 +143,7 @@ describe('tokens', () => {
   it('read only when the person, or the program, says so', async () => {
     const reader = await connect(a, { write: false })
     expect(reader.scope).toBe('read')
-    expect((await mcp(reader.access_token)).data.result.tools).toHaveLength(4)
+    expect((await mcp(reader.access_token)).data.result.tools).toHaveLength(6)
     expect((await exchange(await authorize(a, { write: true }, { scope: 'read' }))).data.scope).toBe('read')
   })
   it('a code needs its proof, its address and its program, once', async () => {

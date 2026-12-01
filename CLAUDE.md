@@ -142,7 +142,9 @@ Rôles (point de départ) : `owner` gère l'équipe et la facturation éventuell
   - `list_databases` ;
   - `create_database` / `update_database` (sans suppression) ;
   - `query_database` ;
-  - `upsert_rows`.
+  - `upsert_rows` ;
+  - `list_files` / `get_file` ;
+  - `add_file` / `create_upload` (images, vidéos, fichiers).
 - Les écritures passent par le document Yjs, via le serveur collab ou une connexion directe Hocuspocus, pour rester synchronisées avec les onglets ouverts.
 
 ## Temps réel et isolation

@@ -156,6 +156,10 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - `upsert_rows` écrit toutes les lignes, ou aucune. Les options inconnues sont refusées, sauf `create_options`.
 - `create_database` crée la base (première colonne texte, une vue tableau nommée dans la langue de la personne), puis place son bloc par le document Yjs. Les deux ne sont pas dans la même transaction : la base d'abord, pour que les onglets la trouvent ; si le bloc ne peut pas être placé, elle est retirée, sauf si quelqu'un y a déjà écrit. Si la connexion se coupe juste après l'envoi, un bloc peut rester sans sa base.
 - `update_database` renomme, ajoute et modifie des champs, tout ou rien, et ne supprime rien. Sont refusés : un changement de type qui perdrait une valeur ou une liste d'options, ou qui toucherait un champ filtré par une vue (le filtre décide aussi de ce qu'une page publique montre).
+- Fichiers (demandé par Maxence le 01/12/2026) : `add_file` prend une adresse web publique (25 Mo), des données en base64 (2,5 Mo, limite d'une requête) ou un fichier envoyé droit vers S3 par une URL signée (`create_upload`, 200 Mo, 25 Mo pour une image). Dans les deux premiers cas c'est `web` qui écrit dans S3, par l'API S3 : un programme n'est pas un navigateur.
+- Une adresse interne est refusée comme pour les signets, avec la même réponse qu'une adresse illisible. Le type d'une image vient de ses octets, jamais de son nom ; une image invalide n'est ni stockée ni envoyée au programme.
+- `get_file` montre les images (3 Mo) et les textes (100 Ko) ; le reste se télécharge par une URL signée de 5 minutes. Un fichier que seules des pages à la corbeille affichent est « Not found. »
+- Retirer le bloc ne supprime pas le fichier, comme dans l'éditeur : il part avec sa page. Si le bloc ne peut pas être placé, le fichier reste stocké et son id est donné pour recommencer. Pas prévu : couverture de page, suppression d'un fichier.
 - Le Markdown est lu sans DOM : les couleurs en ligne sont reconnues, tout autre HTML reste du texte (limite de l'étape 1 levée).
 
 ### Recherche dans les lignes

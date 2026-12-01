@@ -24,22 +24,28 @@ export function isPublicAddress(address: string): boolean {
 
 const MAX_BYTES = 512 * 1024
 const TIMEOUT_MS = 6000
+const FILE_TIMEOUT_MS = 45_000
 
-interface Page { status: number, location?: string, type: string, body: Buffer }
+interface Page { status: number, location?: string, type: string, disposition: string, body: Buffer, truncated: boolean }
+interface Limits { maxBytes: number, timeout: number, accept: string }
+/** What may be reached. Only tests change it. */
+export interface Guard { address: (address: string) => boolean, url: (url: URL) => boolean }
+const GUARD: Guard = { address: isPublicAddress, url: url => /^https?:$/.test(url.protocol) && !url.port && !url.username }
+const PAGE: Limits = { maxBytes: MAX_BYTES, timeout: TIMEOUT_MS, accept: 'text/html,application/xhtml+xml' }
 
-function get(url: URL): Promise<Page> {
+function get(url: URL, limits: Limits, guard: Guard): Promise<Page> {
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, '')
-    if (isIP(host) && !isPublicAddress(host)) { reject(new Error('forbidden address')); return }
+    if (isIP(host) && !guard.address(host)) { reject(new Error('forbidden address')); return }
     const request = (url.protocol === 'https:' ? https : http).get(url, {
-      headers: { 'user-agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)', 'accept': 'text/html,application/xhtml+xml', 'accept-encoding': 'identity' },
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)', 'accept': limits.accept, 'accept-encoding': 'identity' },
       agent: false,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(limits.timeout),
       // The checked address is the one connected to: a second DNS answer cannot swap it.
       lookup: (hostname, options, callback) => {
         dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
           if (error) { callback(error, '', 0); return }
-          if (!addresses.length || !addresses.every(({ address }) => isPublicAddress(address))) { callback(new Error('forbidden address'), '', 0); return }
+          if (!addresses.length || !addresses.every(({ address }) => guard.address(address))) { callback(new Error('forbidden address'), '', 0); return }
           if (options.all) callback(null, addresses)
           else callback(null, addresses[0]!.address, addresses[0]!.family)
         })
@@ -47,17 +53,19 @@ function get(url: URL): Promise<Page> {
     }, (response) => {
       const chunks: Buffer[] = []
       let size = 0
-      const done = () => {
-        resolve({ status: response.statusCode ?? 0, location: response.headers.location, type: response.headers['content-type'] ?? '', body: Buffer.concat(chunks) })
+      const done = (truncated: boolean) => {
+        resolve({ status: response.statusCode ?? 0, location: response.headers.location, type: response.headers['content-type'] ?? '', disposition: response.headers['content-disposition'] ?? '', body: Buffer.concat(chunks), truncated })
         request.destroy()
       }
       response.on('data', (chunk: Buffer) => {
         chunks.push(chunk)
         size += chunk.length
-        if (size >= MAX_BYTES) done()
+        if (size > limits.maxBytes) done(true)
       })
-      response.on('end', done)
+      response.on('end', () => done(false))
       response.on('error', reject)
+      // Cut short: what was received is not the file.
+      response.on('aborted', () => reject(new Error('aborted')))
     })
     request.on('error', reject)
   })
@@ -102,11 +110,32 @@ export async function unfurl(address: URL): Promise<LinkPreview | null> {
   let url = address
   try {
     for (let hop = 0; hop < 5; hop++) {
-      if (!/^https?:$/.test(url.protocol) || url.port || url.username) return null
-      const page = await get(url)
+      if (!GUARD.url(url)) return null
+      const page = await get(url, PAGE, GUARD)
       if (page.status >= 300 && page.status < 400 && page.location) { url = new URL(page.location, url); continue }
       if (page.status !== 200 || !/^(?:text\/html|application\/xhtml)/i.test(page.type)) return null
       return { url: address.href, ...readPreview(text(page)) }
+    }
+  }
+  catch { /* unreachable, refused or too slow */ }
+  return null
+}
+
+/** A file of a public web site. Null when it cannot be read, whatever the reason: nothing is learned about what is inside the network. */
+export async function downloadPublic(address: URL, maxBytes: number, guard: Guard = GUARD): Promise<{ body: Buffer, mime: string, filename: string } | 'too_large' | null> {
+  let url = address
+  try {
+    for (let hop = 0; hop < 5; hop++) {
+      if (!guard.url(url)) return null
+      const page = await get(url, { maxBytes, timeout: FILE_TIMEOUT_MS, accept: '*/*' }, guard)
+      if (page.status >= 300 && page.status < 400 && page.location) { url = new URL(page.location, url); continue }
+      if (page.status !== 200) return null
+      if (page.truncated) return 'too_large'
+      const named = /filename\*=UTF-8''([^;]+)/i.exec(page.disposition)?.[1] ?? /filename="?([^";]+)/i.exec(page.disposition)?.[1] ?? url.pathname.split('/').pop() ?? ''
+      let filename = named
+      try { filename = decodeURIComponent(named) }
+      catch { /* kept as it is */ }
+      return { body: page.body, mime: page.type.split(';')[0]!.trim().toLowerCase(), filename }
     }
   }
   catch { /* unreachable, refused or too slow */ }

@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { expect, test } from '../support/fixtures.ts'
+import { twoColorPng } from '../support/png.ts'
 
 test('MCP: create a token, work from a program while the page is open, revoke', async ({ folio, page }) => {
   await folio.newPage('Partagée avec Claude')
@@ -52,6 +53,14 @@ test('MCP: create a token, work from a program while the page is open, revoke', 
   await expect(block.getByRole('grid')).toBeVisible()
   await call('update_database', { database_id: made.id, add_fields: [{ name: 'Priorité', type: 'select', options: ['Haute'] }] })
   await expect(block.getByRole('grid')).toContainText('Priorité')
+
+  // An image added by the program is displayed in the open page.
+  const image = await call('add_file', { page_id: id, data: twoColorPng(40, 20).toString('base64'), filename: 'couleurs.png', caption: 'Ajoutée par Claude', position: 'start' })
+  expect(image.kind).toBe('image')
+  const shown = folio.editor.locator('figure img, [data-type="image"] img').first()
+  await expect(shown).toBeVisible()
+  await expect.poll(() => shown.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(40)
+  await expect(folio.editor).toContainText('Ajoutée par Claude')
 
   // Ctrl K finds the row, and opens it.
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: /^Rechercher/ }).click()

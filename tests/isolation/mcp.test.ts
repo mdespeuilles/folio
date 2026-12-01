@@ -7,6 +7,7 @@ import * as Y from 'yjs'
 import { collabDocumentName, signCollabToken } from '../../packages/db/src/collab-token.ts'
 import { createDatabase } from '../../packages/db/src/index.ts'
 import { ApiClient } from '../support/client.ts'
+import { twoColorPng } from '../support/png.ts'
 
 const baseUrl = inject('baseUrl')
 const database = createDatabase(inject('databaseUrl'))
@@ -22,6 +23,9 @@ let rowB: string
 let blockB: string
 let baseA: string
 let homeA: string
+let fileB: string
+let pendingB: string
+const png = twoColorPng(4, 2)
 const F = Object.fromEntries(['name', 'status', 'budget', 'due', 'client', 'tags', 'done'].map(key => [key, crypto.randomUUID()])) as Record<'name' | 'status' | 'budget' | 'due' | 'client' | 'tags' | 'done', string>
 const option = (name: string) => ({ id: crypto.randomUUID(), name, color: 'blue' })
 const newBase = (pageId: string, title: string) => ({
@@ -68,6 +72,8 @@ beforeAll(async () => {
   baseB = (await b.request('POST', b.api('/databases'), made)).data.id
   rowB = crypto.randomUUID()
   await b.request('POST', b.api(`/databases/${baseB}/rows`), { id: rowB, values: { [F.name]: 'Ligne secrète' } })
+  fileB = (await call(clientB, 'add_file', { page_id: pageB, data: png.toString('base64'), filename: 'secret.png' })).data.file_id
+  pendingB = (await call(clientB, 'create_upload', { page_id: pageB, filename: 'secret.pdf', mime: 'application/pdf', size: 3 })).data.file_id
   homeA = (await a.request('POST', a.api('/pages'), { title: 'Hôte' })).data.id
   baseA = (await a.request('POST', a.api('/databases'), newBase(homeA, 'Projets'))).data.id
 })
@@ -76,8 +82,8 @@ afterAll(async () => {
   await database.close()
 })
 
-const READ_TOOLS = ['get_page', 'list_databases', 'query_database', 'search_pages']
-const WRITE_TOOLS = ['create_database', 'create_page', 'delete_block', 'insert_blocks', 'update_block', 'update_database', 'update_page', 'upsert_rows']
+const READ_TOOLS = ['get_file', 'get_page', 'list_databases', 'list_files', 'query_database', 'search_pages']
+const WRITE_TOOLS = ['add_file', 'create_database', 'create_page', 'create_upload', 'delete_block', 'insert_blocks', 'update_block', 'update_database', 'update_page', 'upsert_rows']
 
 describe('access', () => {
   const post = (headers: Record<string, string>, body: unknown = { jsonrpc: '2.0', id: 1, method: 'tools/list' }) => fetch(`${baseUrl}/mcp`, {
@@ -164,6 +170,10 @@ describe('isolation: a token of team A and the data of team B', () => {
     query_database: { database_id: baseB },
     upsert_rows: { database_id: baseB, rows: [{ id: rowB, values: { Nom: 'pirate' } }] },
     create_database: { page_id: pageB, title: 'pirate', fields: [{ name: 'Nom', type: 'text' }] },
+    list_files: { page_id: pageB },
+    get_file: { file_id: fileB },
+    create_upload: { page_id: pageB, filename: 'x.png', mime: 'image/png', size: 5 },
+    add_file: { page_id: pageB, data: png.toString('base64'), filename: 'x.png' },
     update_database: { database_id: baseB, title: 'pirate', add_fields: [{ name: 'pirate', type: 'text' }], update_fields: [{ field: 'Statut', name: 'pirate' }] },
   })
   it('covers every tool', async () => {
@@ -173,7 +183,7 @@ describe('isolation: a token of team A and the data of team B', () => {
     for (const [name, args] of Object.entries(attempts())) {
       const result = await call(clientA, name, args)
       expect(result.text, name).not.toMatch(/secr[eè]te?|Contenu secret/)
-      for (const id of [pageB, baseB, rowB, b.team.id]) expect(result.text.replaceAll(JSON.stringify(args), ''), name).not.toContain(id)
+      for (const id of [pageB, baseB, rowB, fileB, b.team.id]) expect(result.text.replaceAll(JSON.stringify(args), ''), name).not.toContain(id)
       if (name === 'search_pages') expect(result.data).toEqual({ pages: [], rows: [] })
       else if (name === 'list_databases') expect(result.data.databases.map((item: { id: string }) => item.id)).toEqual([baseA])
       else expect([result.error, result.text], name).toEqual([true, 'Not found.'])
@@ -185,6 +195,9 @@ describe('isolation: a token of team A and the data of team B', () => {
       ['upsert_rows', { database_id: baseA, rows: [{ id: rowB, values: { Nom: 'x' } }] }],
       ['update_block', { page_id: homeA, block_id: blockB, markdown: 'x' }],
       ['create_database', { page_id: homeA, title: 'x', after_block_id: blockB, fields: [{ name: 'Nom', type: 'text' }] }],
+      ['add_file', { page_id: homeA, file_id: fileB }],
+      ['add_file', { page_id: homeA, file_id: pendingB }],
+      ['get_file', { file_id: pendingB }],
       ['update_database', { database_id: baseA, update_fields: [{ field: 'Client', type: 'text', add_options: ['x'] }] }],
     ] as const) expect((await call(clientA, name, args)).error, JSON.stringify(args)).toBe(true)
     expect((await ok('query_database', { database_id: baseA })).total).toBe(0)
@@ -419,5 +432,106 @@ describe('database structure', () => {
     expect(await read()).toEqual({ ...before, views: [view] })
     await a.request('DELETE', a.api(`/pages/${id}`))
     expect((await call(clientA, 'update_database', update({}))).error).toBe(true)
+  })
+})
+
+describe('files', () => {
+  const base64 = png.toString('base64')
+  const refused = async (name: string, args: object, message: string) => {
+    const result = await call(clientA, name, args)
+    expect([result.error, result.text.includes(message)], result.text).toEqual([true, true])
+  }
+  const get = async (fileId: string) => (await clientA.callTool({ name: 'get_file', arguments: { file_id: fileId } })) as { isError?: boolean, content: { type: string, text?: string, data?: string, mimeType?: string }[] }
+
+  it('adds an image where asked, lists it and shows it', async () => {
+    const { id } = await ok('create_page', { title: 'Images', markdown: 'un\n\ndeux' })
+    const first = (await ok('get_page', { page_id: id, nested_ids: true })).blocks[0].id
+    // The bytes decide, not the name nor the type given.
+    const made = await ok('add_file', { page_id: id, data: `data:image/jpeg;base64,${base64}`, filename: '../a/b.jpg', mime: 'text/html', caption: 'Deux couleurs', after_block_id: first })
+    expect(made).toMatchObject({ kind: 'image', mime: 'image/png', name: '.. a b.jpg', size: png.length })
+    expect(await markdownOf(id)).toBe(`un\n\n![Deux couleurs](folio-file:${made.file_id})\n\ndeux`)
+    expect(await ok('list_files', { page_id: id })).toMatchObject({ cover: null, files: [{ block_id: made.block_id, file_id: made.file_id, kind: 'image', caption: 'Deux couleurs' }] })
+    const read = await get(made.file_id)
+    expect(read.content[1]).toEqual({ type: 'image', data: base64, mimeType: 'image/png' })
+    const download = await fetch(JSON.parse(read.content[0]!.text!).download_url)
+    expect([download.status, download.headers.get('content-disposition')!.startsWith('attachment')]).toEqual([200, true])
+    expect(Buffer.from(await download.arrayBuffer()).equals(png)).toBe(true)
+    // In the app too, and under the prefix of the team.
+    expect((await a.request('GET', a.api(`/files/${made.file_id}`))).headers.get('location')).toContain(`/teams/${a.team.id}/files/${made.file_id}`)
+    await ok('update_block', { page_id: id, block_id: made.block_id, markdown: `![Autre](folio-file:${made.file_id} "width=200")` })
+    expect((await ok('list_files', { page_id: id })).files).toMatchObject([{ block_id: made.block_id, caption: 'Autre' }])
+    await ok('delete_block', { page_id: id, block_id: made.block_id })
+    expect((await ok('list_files', { page_id: id })).files).toEqual([])
+    // Shown again, on another page.
+    await ok('add_file', { page_id: homeA, file_id: made.file_id })
+    expect((await ok('list_files', { page_id: homeA })).files).toMatchObject([{ file_id: made.file_id }])
+  })
+
+  it('takes a file sent straight to the storage, once it is complete', async () => {
+    const { id } = await ok('create_page', { title: 'Fichiers' })
+    const body = 'bonjour é'
+    const size = Buffer.byteLength(body)
+    const upload = await ok('create_upload', { page_id: id, filename: 'été.txt', mime: 'text/plain', size })
+    await refused('add_file', { page_id: id, file_id: upload.file_id }, 'not complete')
+    await refused('get_file', { file_id: upload.file_id }, 'not been uploaded')
+    expect((await fetch(upload.upload_url, { method: 'PUT', body: `${body}plus`, headers: upload.headers })).status).toBe(403)
+    expect((await fetch(upload.upload_url, { method: 'PUT', body, headers: upload.headers })).status).toBe(200)
+    const made = await ok('add_file', { page_id: id, file_id: upload.file_id })
+    expect(made).toMatchObject({ kind: 'file', name: 'été.txt', mime: 'text/plain', size })
+    expect((await get(upload.file_id)).content[1]).toEqual({ type: 'text', text: body })
+    expect((await ok('get_page', { page_id: id })).markdown).toContain(`[été.txt](folio-file:${upload.file_id} "folio:file size=${size} mime=text/plain")`)
+    const video = await ok('create_upload', { page_id: id, filename: 'v.mp4', mime: 'video/mp4', size: 4 })
+    await fetch(video.upload_url, { method: 'PUT', body: 'abcd', headers: video.headers })
+    expect(await ok('add_file', { page_id: id, file_id: video.file_id })).toMatchObject({ kind: 'video' })
+    expect((await get(video.file_id)).content).toHaveLength(1)
+    // Announced as an image, but not one: never sent as an image.
+    const fake = await ok('create_upload', { page_id: id, filename: 'x.png', mime: 'image/png', size: 4 })
+    await fetch(fake.upload_url, { method: 'PUT', body: 'abcd', headers: fake.headers })
+    await ok('add_file', { page_id: id, file_id: fake.file_id })
+    expect((await get(fake.file_id)).content).toHaveLength(1)
+  })
+
+  it('refuses what is not valid, and stores nothing', async () => {
+    const { id } = await ok('create_page', { title: 'Refus' })
+    const base = { page_id: id, filename: 'x' }
+    const text = Buffer.from('texte').toString('base64')
+    await refused('add_file', { ...base, data: base64, after_block_id: crypto.randomUUID() }, 'No block')
+    await refused('add_file', { ...base, data: base64, after_block_id: crypto.randomUUID(), position: 'end' }, 'only one')
+    await refused('add_file', base, 'exactly one')
+    await refused('add_file', { ...base, data: base64, url: 'https://example.com/a.png' }, 'exactly one')
+    await refused('add_file', { page_id: id, data: base64 }, 'filename')
+    await refused('add_file', { ...base, data: 'pas du base64 !' }, 'base64')
+    await refused('add_file', { ...base, data: '' }, 'base64')
+    await refused('add_file', { ...base, data: text, mime: 'image/png' }, 'not a valid image')
+    await refused('add_file', { ...base, data: text, mime: 'text/plain', caption: 'x' }, 'caption')
+    await refused('add_file', { ...base, data: 'A'.repeat(3_600_000) }, 'Too large')
+    await refused('create_upload', { page_id: id, filename: 'x.png', mime: 'image/png', size: 26 * 1024 * 1024 }, 'too large')
+    for (const args of [{ mime: 'text/html; x', size: 1 }, { mime: 'text/plain', size: 0 }, { mime: 'application/zip', size: 201 * 1024 * 1024 }]) expect((await call(clientA, 'create_upload', { page_id: id, filename: 'x', ...args })).error).toBe(true)
+    const client = new pg.Client({ connectionString: inject('databaseUrl') })
+    await client.connect()
+    try {
+      await client.query('begin')
+      await client.query(`select set_config('app.team_id', $1, true)`, [a.team.id])
+      expect((await client.query('select 1 from files where page_id = $1', [id])).rowCount).toBe(0)
+      await client.query('rollback')
+    }
+    finally { await client.end() }
+  })
+
+  it('never reaches an address inside the network', async () => {
+    const port = new URL(baseUrl).port
+    for (const url of [`${baseUrl}/api/health`, `http://localhost:${port}/`, 'http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/', 'http://192.168.1.1/a.png', 'http://2130706433/', 'http://user@127.0.0.1/']) await refused('add_file', { page_id: homeA, url }, 'cannot be read')
+    for (const url of ['file:///etc/passwd', 'ftp://example.com/a', 'javascript:alert(1)', 'x']) await refused('add_file', { page_id: homeA, url }, 'cannot be read')
+  })
+
+  it('a file of another team written in a page stays unknown; a trashed one too', async () => {
+    const { id } = await ok('create_page', { title: 'Copie', markdown: `![x](folio-file:${fileB})\n\n![y](folio-file:nope)` })
+    expect((await ok('list_files', { page_id: id })).files).toEqual([])
+    expect(await call(clientA, 'get_file', { file_id: fileB })).toMatchObject({ error: true, text: 'Not found.' })
+    const made = await ok('add_file', { page_id: id, data: base64, filename: 'x.png' })
+    expect((await get(made.file_id)).isError).toBeFalsy()
+    await a.request('DELETE', a.api(`/pages/${id}`))
+    expect(await call(clientA, 'get_file', { file_id: made.file_id })).toMatchObject({ error: true, text: 'Not found.' })
+    expect(await call(clientA, 'add_file', { page_id: homeA, file_id: made.file_id })).toMatchObject({ error: true, text: 'Not found.' })
   })
 })
