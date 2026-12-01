@@ -32,7 +32,12 @@
     "upload_incomplete": "The file upload is not complete.",
     "upload_failed": "The file upload failed.",
     "unsupported_image": "Unsupported format. Use PNG, JPEG, GIF, WebP or AVIF.",
-    "file_too_large": "The file is larger than 25 MB."
+    "file_too_large": "The file is larger than 25 MB.",
+    "file_empty": "This file is empty.",
+    "attachment_too_large": "The file is larger than 200 MB.",
+    "outdated_client": "Folio has been updated: reload the page.",
+    "import_unsupported": "Only Markdown files up to 5 MB can be imported.",
+    "export_failed": "The export failed. Try again."
   },
   "auth": {
     "login": "Sign in",
@@ -127,7 +132,8 @@
     "saving": "Saving…",
     "saved": "Saved",
     "offline": "Offline: keep this tab open",
-    "denied": "Access to this document was denied"
+    "denied": "Access to this document was denied",
+    "outdated": "Folio has been updated: reload the page"
   },
   "editor": {
     "label": "Page content",
@@ -140,7 +146,9 @@
       "text": "Text",
       "lists": "Lists",
       "emphasis": "Emphasis",
-      "media": "Media"
+      "media": "Media",
+      "structure": "Structure",
+      "pages": "Pages and mentions"
     },
     "slash": {
       "label": "Insert a block"
@@ -229,6 +237,78 @@
         "hint": "Upload an image with a caption",
         "shortcut": "image",
         "keywords": "photo picture"
+      },
+      "video": {
+        "label": "Video",
+        "hint": "YouTube, Vimeo, Loom or a file",
+        "shortcut": "video",
+        "keywords": "youtube vimeo loom movie mp4"
+      },
+      "embed": {
+        "label": "Embed",
+        "hint": "Figma, CodePen, Spotify…",
+        "shortcut": "embed",
+        "keywords": "iframe figma spotify codepen integrate"
+      },
+      "file": {
+        "label": "File",
+        "hint": "Any file, up to 200 MB",
+        "shortcut": "file",
+        "keywords": "pdf document attachment download"
+      },
+      "bookmark": {
+        "label": "Web bookmark",
+        "hint": "Link with a preview",
+        "shortcut": "bookmark",
+        "keywords": "url site link web"
+      },
+      "columns": {
+        "label": "2 columns",
+        "hint": "Blocks side by side",
+        "shortcut": "columns",
+        "keywords": "column side"
+      },
+      "columns3": {
+        "label": "3 columns",
+        "hint": "Up to 5 from the block menu",
+        "shortcut": "columns3",
+        "keywords": "column side"
+      },
+      "table": {
+        "label": "Simple table",
+        "hint": "Rows and columns of text",
+        "shortcut": "table",
+        "keywords": "grid"
+      },
+      "tableOfContents": {
+        "label": "Table of contents",
+        "hint": "Built from the headings",
+        "shortcut": "toc",
+        "keywords": "outline summary"
+      },
+      "pageLink": {
+        "label": "Link to page",
+        "hint": "Refers to an existing page",
+        "shortcut": "link",
+        "keywords": "page reference"
+      },
+      "subpage": {
+        "label": "Sub-page",
+        "hint": "Creates a page inside this one",
+        "shortcut": "page",
+        "keywords": "child new"
+      },
+      "mention": {
+        "label": "Mention",
+        "hint": "Person, page or date",
+        "shortcut": "mention",
+        "keywords": "{'@'} person"
+      },
+      "date": {
+        "label": "Date",
+        "hint": "Today, can be changed",
+        "shortcut": "date",
+        "keywords": "today calendar"
       }
     },
     "block": {
@@ -318,6 +398,86 @@
         "sw": "Bottom left corner",
         "w": "Left edge"
       }
+    },
+    "file": {
+      "pick": "Click or drop a file",
+      "unnamed": "File",
+      "download": "Download {name}",
+      "downloadShort": "Download",
+      "progress": "Uploading… {percent}%"
+    },
+    "bookmark": {
+      "address": "Bookmark address",
+      "placeholder": "Paste the address of a web page",
+      "loading": "Reading the page…",
+      "invalid": "This address is not valid."
+    },
+    "embed": {
+      "video": "Video",
+      "address": "Address to embed",
+      "placeholder": "Paste a YouTube, Vimeo, Loom, Figma… link",
+      "upload": "Upload a video",
+      "unsupported": "This site cannot be embedded.",
+      "toBookmark": "Make it a bookmark"
+    },
+    "pageLink": {
+      "search": "Search for a page",
+      "missing": "Page not found",
+      "missingNamed": "Page not found ({title})"
+    },
+    "toc": {
+      "empty": "Add headings: they will appear here."
+    },
+    "mention": {
+      "menu": "Mention",
+      "groups": {
+        "user": "People",
+        "date": "Dates",
+        "page": "Pages"
+      },
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "yesterday": "Yesterday",
+      "date": "Date",
+      "changeDate": "Change the date, currently {date}"
+    },
+    "columns": {
+      "resize": "Resize columns: left and right arrows",
+      "add": "Add a column to the right",
+      "remove": "Remove this column"
+    },
+    "table": {
+      "label": "Table actions",
+      "row": "Row",
+      "column": "Column",
+      "addRowBefore": "Insert above",
+      "addRowAfter": "Insert below",
+      "deleteRow": "Delete row",
+      "addColumnBefore": "Insert to the left",
+      "addColumnAfter": "Insert to the right",
+      "deleteColumn": "Delete column",
+      "toggleHeaderRow": "Header row",
+      "toggleHeaderColumn": "Header column",
+      "deleteTable": "Delete table"
     }
+  },
+  "search": {
+    "open": "Search",
+    "shortcut": "Ctrl K",
+    "title": "Search",
+    "help": "Search the pages of the team",
+    "placeholder": "Search the team…",
+    "results": "Results",
+    "recent": "Recently edited",
+    "empty": "No page found"
+  },
+  "import": {
+    "title": "Import Markdown",
+    "done": "{n} page imported | {n} pages imported",
+    "failed": "Could not import: {files}"
+  },
+  "export": {
+    "markdown": "Export as Markdown",
+    "json": "Export as JSON"
   }
 }

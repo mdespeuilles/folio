@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core'
+import { lineStart } from './line-start.ts'
 
 const DELIMITERS = [/^\\\[([\s\S]*)\\\]$/, /^\\\(([\s\S]*)\\\)$/, /^\$\$([\s\S]*)\$\$$/, /^\$([^$]*)\$$/]
 
@@ -31,7 +32,7 @@ export const Equation = Node.create({
   markdownTokenizer: {
     name: 'equation',
     level: 'block',
-    start: src => src.search(/^(?:\$\$|\\\[)/m),
+    start: lineStart(/(?:\$\$|\\\[)/),
     tokenize(src) {
       const match = /^(?:\$\$([^$]+)\$\$|\\\[([\s\S]+?)\\\])[^\S\n]*(?:\n|$)/.exec(src)
       return match ? { type: 'equation', raw: match[0], latex: (match[1] ?? match[2])!.trim() } : undefined

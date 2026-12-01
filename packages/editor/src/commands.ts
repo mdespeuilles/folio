@@ -3,6 +3,7 @@ import { Fragment, type Node as PMNode, Slice } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { yUndoPluginKey } from '@tiptap/y-tiptap'
 import type { ColorToken } from './colors.ts'
+import { MAX_COLUMNS } from './extensions/columns.ts'
 
 export interface BlockRange { from: number, to: number }
 
@@ -30,7 +31,7 @@ export function selectedBlocks(editor: Editor): BlockRange[] {
   const { $from } = selection
   for (let depth = $from.depth; depth > 0; depth--) {
     const name = $from.node(depth).type.name
-    if (depth === 1 || name === 'listItem' || name === 'taskItem') return [{ from: $from.before(depth), to: $from.after(depth) }]
+    if (depth === 1 || name === 'listItem' || name === 'taskItem' || $from.node(depth - 1).type.name === 'column') return [{ from: $from.before(depth), to: $from.after(depth) }]
   }
   return []
 }
@@ -76,6 +77,50 @@ export function colorBlocks(editor: Editor, ranges: BlockRange[], kind: 'blockCo
     if (node.type.name === 'callout' && node.firstChild?.attrs[kind]) tr.setNodeAttribute(from + 1, kind, null)
   }
   if (tr.docChanged) editor.view.dispatch(tr)
+}
+
+/** The column that contains a position, with its row. */
+export function columnAt(editor: Editor, pos: number) {
+  const $pos = editor.state.doc.resolve(Math.min(pos, editor.state.doc.content.size))
+  for (let depth = $pos.depth; depth > 1; depth--) {
+    if ($pos.node(depth).type.name !== 'column') continue
+    return { column: $pos.node(depth), columnPos: $pos.before(depth), row: $pos.node(depth - 1), rowPos: $pos.before(depth - 1), index: $pos.index(depth - 1) }
+  }
+  return null
+}
+
+export function addColumn(editor: Editor, pos: number) {
+  const at = columnAt(editor, pos)
+  if (!at || at.row.childCount >= MAX_COLUMNS) return
+  undoBoundary(editor)
+  const { tr, schema } = editor.state
+  const after = at.columnPos + at.column.nodeSize
+  tr.insert(after, schema.nodes.column!.create(null, schema.nodes.paragraph!.create()))
+  tr.setSelection(TextSelection.near(tr.doc.resolve(after + 2)))
+  editor.view.dispatch(tr.scrollIntoView())
+  editor.view.focus()
+}
+
+/** Removes a column but keeps its blocks: they go to the neighbour, or back to the page when one column would be left. */
+export function removeColumn(editor: Editor, pos: number) {
+  const at = columnAt(editor, pos)
+  if (!at) return
+  undoBoundary(editor)
+  const columns: PMNode[] = []
+  at.row.forEach(column => columns.push(column))
+  const isBlank = (node: PMNode) => node.childCount === 1 && node.firstChild!.type.name === 'paragraph' && node.firstChild!.content.size === 0
+  const neighbour = at.index > 0 ? at.index - 1 : 1
+  const pair = [columns[Math.min(at.index, neighbour)]!, columns[Math.max(at.index, neighbour)]!].filter((column, i, all) => !isBlank(column) || (i === 0 && all.every(isBlank)))
+  const merged = pair.reduce((content, column) => content.append(column.content), Fragment.empty)
+  const { tr } = editor.state
+  if (columns.length <= 2) tr.replaceWith(at.rowPos, at.rowPos + at.row.nodeSize, merged)
+  else {
+    const kept = columns.filter((_, i) => i !== at.index).map((column, i) => (i === Math.min(at.index, neighbour) ? column.type.create({ ...column.attrs, width: null }, merged) : column.type.create({ ...column.attrs, width: null }, column.content)))
+    tr.replaceWith(at.rowPos, at.rowPos + at.row.nodeSize, at.row.type.create(at.row.attrs, kept))
+  }
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at.rowPos + 1, tr.doc.content.size))))
+  editor.view.dispatch(tr.scrollIntoView())
+  editor.view.focus()
 }
 
 export const TURN_INTO = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulletList', 'orderedList', 'taskList', 'details', 'blockquote', 'callout', 'codeBlock'] as const

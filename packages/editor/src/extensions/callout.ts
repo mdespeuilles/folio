@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core'
+import { lineStart } from './line-start.ts'
 
 export const CALLOUT_VARIANTS = ['info', 'warning', 'tip', 'danger'] as const
 export type CalloutVariant = (typeof CALLOUT_VARIANTS)[number]
@@ -64,7 +65,7 @@ export const Callout = Node.create({
   markdownTokenizer: {
     name: 'callout',
     level: 'block',
-    start: src => src.search(/^ {0,3}> ?\[!/m),
+    start: lineStart(/ {0,3}> ?\[!/),
     tokenize(src, _tokens, lexer) {
       const match = /^ {0,3}> ?\[!(NOTE|IMPORTANT|WARNING|TIP|CAUTION)\][^\S\n]*(?:\n|$)((?: {0,3}>[^\n]*(?:\n|$))*)/i.exec(src)
       if (!match) return undefined

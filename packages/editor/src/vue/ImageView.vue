@@ -106,7 +106,7 @@ async function upload(picked: File | undefined) {
   const id = attrs.value.id
   if (!picked || !id) return
   failed.value = false
-  failed.value = !await context.uploadImage(id, picked)
+  failed.value = !await context.uploadFile(id, picked)
 }
 function onDrop(event: DragEvent) {
   over.value = false

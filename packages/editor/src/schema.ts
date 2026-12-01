@@ -7,14 +7,25 @@ import StarterKit from '@tiptap/starter-kit'
 import { BlockColor, Highlight, TextColor } from './extensions/colors.ts'
 import { Callout } from './extensions/callout.ts'
 import { CodeBlock } from './extensions/code.ts'
+import { Column, Columns } from './extensions/columns.ts'
 import { Details, DetailsContent, DetailsSummary } from './extensions/details.ts'
 import { Equation } from './extensions/equation.ts'
 import { ImageBlock } from './extensions/image.ts'
+import { Bookmark, Embed, FileBlock } from './extensions/media.ts'
+import { Mention, PageLink, TableOfContents } from './extensions/pages.ts'
+import { Table, TableCell, TableHeader, TableRow } from './extensions/table.ts'
+
+/**
+ * To raise with every node, mark or content rule added or removed. A tab that runs an older schema deletes
+ * what it does not know from the shared document: it must not connect (see the collab-token route).
+ */
+export const SCHEMA_VERSION = 2
 
 /** Every block node carries a stable unique id. */
 export const BLOCK_TYPES = [
   'paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'details', 'detailsSummary', 'detailsContent',
-  'callout', 'codeBlock', 'equation', 'horizontalRule', 'image',
+  'callout', 'codeBlock', 'equation', 'horizontalRule', 'image', 'file', 'bookmark', 'embed',
+  'columns', 'column', 'table', 'tableRow', 'tableHeader', 'tableCell', 'tableOfContents', 'pageLink',
 ]
 
 /** The shared schema, without any view: used by web, collab and the MCP server. `override` swaps in versions with a Vue view. */
@@ -36,6 +47,18 @@ export function schemaExtensions(override: Record<string, AnyExtension> = {}): A
     Callout,
     Equation,
     ImageBlock,
+    FileBlock,
+    Bookmark,
+    Embed,
+    Columns,
+    Column,
+    Table,
+    TableRow,
+    TableHeader,
+    TableCell,
+    TableOfContents,
+    PageLink,
+    Mention,
     TextColor,
     Highlight,
     BlockColor,

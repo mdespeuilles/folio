@@ -5,7 +5,6 @@ const props = defineProps<{ state: SlashMenuState }>()
 defineEmits<{ hover: [index: number] }>()
 const { t } = useI18n()
 const root = useTemplateRef<HTMLElement>('root')
-const HEIGHT = 380
 
 const groups = computed(() => {
   const out: { id: string, entries: { entry: SlashMenuState['items'][number], index: number }[] }[] = []
@@ -16,16 +15,7 @@ const groups = computed(() => {
   })
   return out
 })
-const style = computed(() => {
-  const rect = props.state.rect
-  if (!rect) return {}
-  const below = window.innerHeight - rect.bottom > HEIGHT || rect.top < HEIGHT
-  return {
-    left: `${Math.max(8, Math.min(rect.left, window.innerWidth - 336))}px`,
-    ...(below ? { top: `${rect.bottom + 6}px` } : { bottom: `${window.innerHeight - rect.top + 6}px` }),
-    maxHeight: `${Math.min(HEIGHT, below ? window.innerHeight - rect.bottom - 14 : rect.top - 14)}px`,
-  }
-})
+const style = computed(() => menuStyle(props.state.rect, 380, 320))
 watch(() => props.state.index, async () => {
   await nextTick()
   root.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })

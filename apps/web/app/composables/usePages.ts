@@ -1,3 +1,5 @@
+import type { JSONContent } from '@tiptap/core'
+
 export interface PageNode extends PageItem { children: PageNode[] }
 
 /** Page tree of the team in the URL. State is keyed by team, so teams never mix. */
@@ -37,7 +39,7 @@ export function usePages() {
   const patchLocal = (id: string, patch: Partial<PageItem>) => {
     all.value[slug.value] = list.value.map(page => (page.id === id ? { ...page, ...patch } : page))
   }
-  const create = async (input: { parentId?: string | null } = {}) => {
+  const create = async (input: { parentId?: string | null, title?: string, content?: JSONContent } = {}) => {
     const page = await $fetch<PageItem>(`${base()}/pages`, { method: 'POST', body: input })
     await refresh()
     return page

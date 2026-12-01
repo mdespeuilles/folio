@@ -4,9 +4,11 @@ import { Extension } from '@tiptap/core'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { NodeRange, isNodeRangeSelection } from '@tiptap/extension-node-range'
 import { Placeholder } from '@tiptap/extensions'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/vue-3'
 import type * as Y from 'yjs'
+import { MentionMenu, type MentionMenuState } from '~/utils/mention-menu'
 import { SlashMenu, type SlashMenuState } from '~/utils/slash-menu'
 
 /** Multi-block selection: Shift+arrows at the edge of a block, Ctrl+A twice, Esc to leave. */
@@ -54,29 +56,39 @@ const BlockSelection = NodeRange.extend({
   },
 }).configure({ key: 'Mod' })
 
-export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, onEscapeTop: () => void }) {
+export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, mentions: MentionMenuState, onEscapeTop: () => void }) {
   const { t } = useI18n()
   const { show } = useApiError()
   const uploads = createUploads()
+  const progress = reactive(new Map<string, number>())
+  const { slug, byId, list, create } = usePages()
+  const { members } = useMembers()
   const base = `/api/t/${options.team}`
 
-  function findBlock(id: string): { pos: number } | null {
-    let found: { pos: number } | null = null
+  function findBlock(id: string): { pos: number, size: number, type: string } | null {
+    let found: { pos: number, size: number, type: string } | null = null
     editor.state.doc.descendants((node, pos) => {
-      if (node.attrs.id === id) found = { pos }
+      if (node.attrs.id === id) found = { pos, size: node.nodeSize, type: node.type.name }
       return !found
     })
     return found
   }
 
-  async function uploadImage(blockId: string, file: File): Promise<boolean> {
+  async function uploadFile(blockId: string, file: File): Promise<boolean> {
     uploads.set(blockId, file)
+    progress.set(blockId, 0)
+    const imageOnly = findBlock(blockId)?.type === 'image'
     try {
-      const fileId = await uploadImageFile(options.team, options.pageId, file)
+      const fileId = await uploadPageFile(options.team, options.pageId, file, { imageOnly, onProgress: ratio => progress.set(blockId, ratio) })
       const block = editor.isDestroyed ? null : findBlock(blockId)
       if (block) {
+        const values = {
+          image: { fileId, sourceUrl: null },
+          file: { fileId, name: file.name || null, size: file.size, mime: file.type || null },
+          embed: { fileId, name: file.name || null, url: null },
+        }[block.type]
         const { tr } = editor.state
-        tr.setNodeAttribute(block.pos, 'fileId', fileId).setNodeAttribute(block.pos, 'sourceUrl', null)
+        for (const [key, value] of Object.entries(values ?? {})) tr.setNodeAttribute(block.pos, key, value)
         editor.view.dispatch(tr)
       }
       return true
@@ -85,20 +97,41 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       show(e)
       return false
     }
-    finally { uploads.delete(blockId) }
+    finally { uploads.delete(blockId); progress.delete(blockId) }
   }
 
-  function insertImages(files: File[], pos?: number) {
-    let at = pos ?? (() => {
-      const { $from } = editor.state.selection
-      return $from.depth ? $from.after(1) : $from.pos
-    })()
+  /** End of the block that contains a position: in the page itself, or in a column. */
+  function blockEnd($pos: ResolvedPos): number {
+    for (let depth = $pos.depth; depth > 0; depth--) {
+      if (depth === 1 || $pos.node(depth - 1).type.name === 'column') return $pos.after(depth)
+    }
+    return $pos.pos
+  }
+
+  function insertFiles(files: File[], pos?: number) {
+    let at = pos ?? blockEnd(editor.state.selection.$from)
     for (const file of files) {
       const id = crypto.randomUUID()
+      const type = isImageType(file.type) ? 'image' : isVideoType(file.type) ? 'embed' : 'file'
       uploads.set(id, file)
-      editor.commands.insertContentAt(at, { type: 'image', attrs: { id } }, { updateSelection: false })
-      at = (findBlock(id)?.pos ?? at) + 2
-      uploadImage(id, file)
+      editor.commands.insertContentAt(at, { type, attrs: { id } }, { updateSelection: false })
+      const block = findBlock(id)
+      at = block ? block.pos + block.size : at
+      uploadFile(id, file)
+    }
+  }
+
+  async function createSubpage(blockId: string) {
+    try {
+      const page = await create({ parentId: options.pageId })
+      const block = editor.isDestroyed ? null : findBlock(blockId)
+      if (block) editor.view.dispatch(editor.state.tr.setNodeAttribute(block.pos, 'pageId', page.id))
+      await navigateTo(`/t/${slug.value}/p/${page.id}`)
+    }
+    catch (e) {
+      const block = editor.isDestroyed ? null : findBlock(blockId)
+      if (block) editor.view.dispatch(editor.state.tr.delete(block.pos, block.pos + block.size))
+      show(e)
     }
   }
 
@@ -113,13 +146,13 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })
         .then(response => (response.ok ? response.blob() : null))
         .then((blob) => {
-          if (blob && isSupportedImage(blob.type)) return uploadImage(id, new File([blob], 'image', { type: blob.type }))
+          if (blob && isImageType(blob.type)) return uploadFile(id, new File([blob], 'image', { type: blob.type }))
         })
         .catch(() => {})
     }
   }
 
-  const imageFiles = (data: DataTransfer | null) => [...data?.files ?? []].filter(file => file.type.startsWith('image/'))
+  const droppedFiles = (data: DataTransfer | null) => [...data?.files ?? []]
 
   const HostBehaviour = Extension.create({
     name: 'hostBehaviour',
@@ -135,19 +168,19 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       key: new PluginKey('hostBehaviour'),
       props: {
         handlePaste(_view, event) {
-          const files = imageFiles(event.clipboardData)
+          const files = droppedFiles(event.clipboardData)
           const hasText = event.clipboardData?.types.includes('text/html') || event.clipboardData?.types.includes('text/plain')
-          if (files.length && !hasText) { insertImages(files); return true }
+          if (files.length && !hasText && options.editable) { insertFiles(files); return true }
           setTimeout(() => { if (!editor.isDestroyed) importPastedImages() })
           return false
         },
         handleDrop(view, event, _slice, moved) {
-          const files = imageFiles(event.dataTransfer)
+          const files = droppedFiles(event.dataTransfer)
           if (moved || !files.length) return false
           event.preventDefault()
           const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
           const $pos = at ? view.state.doc.resolve(at.pos) : null
-          insertImages(files, $pos?.depth ? $pos.after(1) : at?.pos)
+          insertFiles(files, $pos?.depth ? blockEnd($pos) : at?.pos)
           return true
         },
         handleClick(_view, _pos, event) {
@@ -164,12 +197,13 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     editable: options.editable,
     editorProps: { attributes: { 'class': 'folio-doc', 'role': 'textbox', 'aria-multiline': 'true', 'aria-label': t('editor.label') } },
     extensions: [
-      ...schemaExtensions(vueNodeViews()),
+      ...schemaExtensions(vueNodeViews({ resizeColumns: t('editor.columns.resize') })),
       Collaboration.configure({ document: options.doc, field: YDOC_FIELD }),
       SmartPaste,
       HostBehaviour,
       BlockSelection,
-      SlashMenu.configure({ state: options.slash }),
+      SlashMenu.configure({ state: options.slash, host: { createSubpage } }),
+      MentionMenu.configure({ state: options.mentions }),
       Placeholder.configure({
         includeChildren: true,
         showOnlyCurrent: true,
@@ -182,6 +216,20 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     ],
   })
 
-  const context: EditorContext = { fileUrl: id => `${base}/files/${id}`, uploadImage, uploads, acceptedImages: IMAGE_TYPES.join(',') }
-  return { editor, context }
+  const context: EditorContext = {
+    fileUrl: (id, download) => `${base}/files/${id}${download ? '?download' : ''}`,
+    uploadFile,
+    uploads,
+    progress,
+    acceptedImages: IMAGE_TYPES.join(','),
+    acceptedVideos: VIDEO_TYPES.join(','),
+    currentPageId: options.pageId,
+    page: id => byId.value.get(id),
+    searchPages: query => list.value.filter(page => normalizeText(page.title || t('page.untitled')).includes(normalizeText(query.trim()))),
+    pageHref: id => `/t/${options.team}/p/${id}`,
+    openPage: (id) => { navigateTo(`/t/${options.team}/p/${id}`) },
+    memberName: id => members.value.find(member => member.id === id)?.name,
+    unfurl: url => $fetch<{ preview: { title: string, description: string } | null }>(`${base}/unfurl`, { method: 'POST', body: { url } }).then(({ preview }) => preview, () => null),
+  }
+  return { editor, context, importPastedImages }
 }

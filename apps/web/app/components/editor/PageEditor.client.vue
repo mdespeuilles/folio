@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { filterBlocks } from '@folio/editor'
+import { filterBlocks, localIsoDate } from '@folio/editor'
 import { EDITOR_CONTEXT } from '@folio/editor/vue'
 import { Selection } from '@tiptap/pm/state'
 import { EditorContent } from '@tiptap/vue-3'
 import type * as Y from 'yjs'
+import { type MentionItem, type MentionMenuState, parseDateQuery } from '~/utils/mention-menu'
 import type { SlashMenuState } from '~/utils/slash-menu'
 
 const props = defineProps<{ team: string, pageId: string, doc: Y.Doc, editable: boolean }>()
 const emit = defineEmits<{ escapeTop: [] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 
 const slash = reactive<SlashMenuState>({
@@ -23,8 +24,36 @@ const slash = reactive<SlashMenuState>({
   },
 }) as SlashMenuState
 
-const { editor, context } = usePageEditor({ ...props, slash, onEscapeTop: () => emit('escapeTop') })
+const { list } = usePages()
+const { members, load: loadMembers } = useMembers()
+onMounted(() => { loadMembers().catch(() => {}) })
+
+const formatDate = (iso: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+const mentions = reactive<MentionMenuState>({
+  open: false, items: [], index: 0, rect: null, choose: null,
+  filter: (query) => {
+    const q = normalizeText(query.trim())
+    const matches = (text: string) => normalizeText(text).includes(q)
+    const people = members.value.filter(member => matches(member.name)).slice(0, 5).map((member): MentionItem => ({ kind: 'user', target: member.id, label: member.name }))
+    const typed = parseDateQuery(query.trim(), locale.value)
+    const days = ([['today', 0], ['tomorrow', 1], ['yesterday', -1]] as const).filter(([name]) => matches(t(`editor.mention.${name}`)))
+      .map(([name, offset]): MentionItem => ({ kind: 'date', target: localIsoDate(offset), label: t(`editor.mention.${name}`), hint: formatDate(localIsoDate(offset)) }))
+    const dates = typed ? [{ kind: 'date', target: typed, label: formatDate(typed) } satisfies MentionItem] : days
+    const pages = list.value.filter(page => page.id !== props.pageId && matches(page.title || t('page.untitled'))).slice(0, 5)
+      .map((page): MentionItem => ({ kind: 'page', target: page.id, label: page.title || t('page.untitled'), icon: page.icon, color: page.color }))
+    return [...people, ...dates, ...pages]
+  },
+}) as MentionMenuState
+
+const { editor, context, importPastedImages } = usePageEditor({ ...props, slash, mentions, onEscapeTop: () => emit('escapeTop') })
 provide(EDITOR_CONTEXT, context)
+
+const imported = useImportedPages()
+onMounted(() => {
+  if (!imported.value.includes(props.pageId) || !props.editable) return
+  imported.value = imported.value.filter(id => id !== props.pageId)
+  importPastedImages()
+})
 watch(() => props.editable, value => editor.setEditable(value))
 
 function scrollToBlock() {
@@ -61,6 +90,8 @@ defineExpose({
       <EditorBlockHandle :editor="editor" />
       <EditorFormatBar :editor="editor" />
       <EditorSelectionBar :editor="editor" />
+      <EditorTableMenu :editor="editor" />
+      <EditorMentionMenu :state="mentions" @hover="index => mentions.index = index" />
       <EditorSlashMenu :state="slash" @hover="index => slash.index = index" />
     </template>
   </div>

@@ -56,6 +56,28 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 ### Docker
 - Un service ponctuel `migrate` s'ajoute à la liste prévue ; `web` et `collab` l'attendent. `s3-init` réutilise la même image plutôt que `minio/mc` (AGPL).
 
-## Étape 2 (à venir)
+## Étape 2
 
 - La recherche Ctrl K, présente dans les maquettes mais absente de la feuille de route, est ajoutée à l'étape 2 (validé par Maxence). Elle s'appuie sur l'index plein texte créé à l'étape 1 ; la recherche sémantique reste à l'étape 6.
+
+### Schéma et synchro
+- Un onglet resté ouvert sur une ancienne version supprimerait du document partagé les blocs qu'il ne connaît pas. `SCHEMA_VERSION` (packages/editor) est exigé pour obtenir un jeton collab ; sinon 409 et message « rechargez la page ». À augmenter à chaque nœud ajouté ou retiré.
+- Les colonnes sont `column+` et non `column{2,5}` : deux retraits simultanés pourraient n'en laisser qu'une, et Yjs efface les nœuds qui ne respectent pas le schéma. La limite de 5 est dans l'interface.
+- Les cellules d'un tableau simple ne contiennent que du texte : le tableau a toujours une forme Markdown.
+
+### Blocs
+- Dépendance ajoutée : `@tiptap/extension-table` (MIT). Mentions, colonnes, table des matières, ZIP et lecture des signets sont écrits dans le projet.
+- Markdown : un bloc fichier, signet, intégration ou lien de page est un lien seul sur sa ligne, dont le titre commence par `folio:`. Mentions : liens `folio-user:`, `folio-page:`, `folio-date:`. Colonnes : contenu à la suite, entre commentaires HTML. Table des matières : `[TOC]`.
+- Lien vers une page et sous-page sont le même nœud ; l'affichage dépend du parent de la page liée. Le titre affiché est toujours le titre actuel.
+- Intégration : seuls des lecteurs connus sont affichés, et l'adresse de l'iframe est reconstruite (`embed.ts`), jamais lue dans le document. Les autres adresses deviennent des signets.
+- Signet : la page est lue par le serveur, qui refuse toute adresse interne (NAS, réseau local), y compris après redirection ou via le DNS. Pas d'image d'aperçu : elle viendrait d'un site tiers à chaque lecture.
+
+### Fichiers
+- Images : 25 Mo. Autres fichiers et vidéos : 200 Mo. Seules les images et les vidéos s'affichent dans le navigateur ; le reste est toujours téléchargé (HTML et SVG peuvent contenir du script).
+
+### Recherche
+- `GET /search` : tous les mots, par préfixe, sans accents, titres d'abord, sans la corbeille. Les correspondances sont entourées de U+0001 et U+0002, donc aucun HTML à interpréter.
+
+### Import et export
+- L'export part du document ouvert (pas de retard d'enregistrement). Sans fichier joint : `.md` ou `.json`. Avec : un ZIP contenant le texte et `files/`.
+- L'import est converti dans le navigateur (qui a un DOM), puis vérifié par le serveur contre le schéma, avec de nouveaux ids et sans lien dangereux.

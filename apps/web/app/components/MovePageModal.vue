@@ -6,10 +6,9 @@ const { list, byId, ancestors, isInside, move } = usePages()
 const { show } = useApiError()
 const search = ref('')
 
-const normalize = (text: string) => text.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 const path = (id: string) => ancestors(id).slice(0, -1).map(page => page.title || t('page.untitled')).join(' › ')
 const targets = computed(() => list.value
-  .filter(page => !isInside(page.id, props.pageId) && normalize(page.title || t('page.untitled')).includes(normalize(search.value))))
+  .filter(page => !isInside(page.id, props.pageId) && normalizeText(page.title || t('page.untitled')).includes(normalizeText(search.value))))
 
 async function choose(parentId: string | null) {
   open.value = false

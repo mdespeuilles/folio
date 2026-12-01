@@ -3,7 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ page: PageItem, readonly: boolean }>()
 const { t } = useI18n()
-const { slug, ancestors, update, setCover, refresh, restore } = usePages()
+const { slug, ancestors, byId, update, setCover, refresh, restore } = usePages()
 const { trashPage } = usePageActions()
 const { show } = useApiError()
 const config = useRuntimeConfig()
@@ -11,7 +11,7 @@ const config = useRuntimeConfig()
 const session = shallowRef<ReturnType<typeof openPageDocument>>()
 const status = computed(() => session.value?.status.value ?? 'connecting')
 const synced = computed(() => session.value?.synced.value ?? false)
-const editable = computed(() => !props.readonly && !(session.value?.readOnly.value ?? false))
+const editable = computed(() => !props.readonly && !(session.value?.readOnly.value ?? false) && status.value !== 'outdated')
 const pageEditor = useTemplateRef<{ editor: import('@tiptap/vue-3').Editor, focusStart: (text?: string) => void }>('pageEditor')
 
 // Title: typed locally, saved with a short delay, never left unsaved.
@@ -102,7 +102,7 @@ async function changeCover(file?: File) {
   if (coverPreview.value) return
   if (file) coverPreview.value = URL.createObjectURL(file)
   try {
-    await setCover(props.page.id, file ? await uploadImageFile(slug.value, props.page.id, file) : null)
+    await setCover(props.page.id, file ? await uploadPageFile(slug.value, props.page.id, file, { imageOnly: true }) : null)
     session.value?.provider.sendStateless('meta-changed')
   }
   catch (e) { show(e) }
@@ -118,14 +118,31 @@ function onCoverPicked(event: Event) {
   if (file) changeCover(file)
 }
 
+async function runExport(format: ExportFormat) {
+  const editor = pageEditor.value?.editor
+  if (!editor) return
+  try {
+    const { filename, blob } = await exportPage({
+      format, page: { ...props.page, title: title.value }, content: editor.getJSON(), team: slug.value, untitled: t('page.untitled'),
+      titleOf: id => byId.value.get(id)?.title,
+    })
+    downloadBlob(filename, blob)
+  }
+  catch { show({ data: { data: { code: 'export_failed' } } }) }
+}
+
 const path = computed(() => ancestors(props.page.id))
 const moveOpen = ref(false)
 const menu = computed<DropdownMenuItem[][]>(() => [
   [{ label: t('page.fullWidth'), icon: 'i-lucide-move-horizontal', type: 'checkbox', checked: props.page.fullWidth, onUpdateChecked: (fullWidth: boolean) => { setMeta({ fullWidth }) } }],
   [{ label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } }],
+  [
+    { label: t('export.markdown'), icon: 'i-lucide-file-down', disabled: !synced.value, onSelect: () => { runExport('markdown') } },
+    { label: t('export.json'), icon: 'i-lucide-braces', disabled: !synced.value, onSelect: () => { runExport('json') } },
+  ],
   [{ label: t('page.trash'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { trashPage(props.page.id) } }],
 ])
-const STATUS_ICONS = { connecting: 'i-lucide-loader-circle', saving: 'i-lucide-cloud-upload', saved: 'i-lucide-cloud-check', offline: 'i-lucide-cloud-off', denied: 'i-lucide-ban' }
+const STATUS_ICONS = { connecting: 'i-lucide-loader-circle', saving: 'i-lucide-cloud-upload', saved: 'i-lucide-cloud-check', offline: 'i-lucide-cloud-off', denied: 'i-lucide-ban', outdated: 'i-lucide-refresh-cw' }
 const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value?.editor : undefined))
 </script>
 
@@ -143,7 +160,7 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
           </NuxtLink>
         </template>
       </nav>
-      <span role="status" class="flex items-center gap-1.5 text-xs" :class="status === 'offline' || status === 'denied' ? 'text-error' : 'text-muted'" data-testid="sync-status" :data-status="status">
+      <span role="status" class="flex items-center gap-1.5 text-xs" :class="['offline', 'denied', 'outdated'].includes(status) ? 'text-error' : 'text-muted'" data-testid="sync-status" :data-status="status">
         <UIcon :name="STATUS_ICONS[status]" class="size-4" :class="{ 'animate-spin': status === 'connecting' }" />{{ t(`sync.${status}`) }}
       </span>
       <UDropdownMenu v-if="!readonly" :items="menu" :content="{ align: 'end' }">
@@ -185,8 +202,8 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
           />
         </h1>
         <EditorPageEditor v-if="session && synced" ref="pageEditor" :team="slug" :page-id="page.id" :doc="session.doc" :editable="editable" @escape-top="focusTitle" />
-        <p v-else-if="status === 'denied'" class="text-error">
-          {{ t('sync.denied') }}
+        <p v-else-if="status === 'denied' || status === 'outdated'" class="text-error">
+          {{ t(`sync.${status}`) }}
         </p>
         <div v-else class="flex flex-col gap-3" aria-hidden="true">
           <USkeleton v-for="width in ['w-full', 'w-5/6', 'w-2/3']" :key="width" class="h-5" :class="width" />

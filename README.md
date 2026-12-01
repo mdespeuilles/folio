@@ -19,7 +19,7 @@ pnpm dev                  # http://localhost:3100
 | `pnpm typecheck` | Types de tous les paquets |
 | `pnpm test` | Build, tests unitaires, tests d'isolation (base et bucket dédiés) |
 | `pnpm test:e2e` | Build, parcours Playwright (`pnpm exec playwright install chromium` la première fois) |
-| `pnpm licenses` | Contrôle des licences de tout l'arbre |
+| `pnpm run licenses` | Contrôle des licences de tout l'arbre |
 | `pnpm db:generate` / `pnpm db:migrate` | Créer / appliquer les migrations |
 
 ## NAS

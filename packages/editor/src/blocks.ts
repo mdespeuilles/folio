@@ -1,6 +1,6 @@
-import type { Editor, Range } from '@tiptap/core'
+import type { Editor, JSONContent, Range } from '@tiptap/core'
 
-export type BlockGroup = 'text' | 'lists' | 'emphasis' | 'media'
+export type BlockGroup = 'text' | 'lists' | 'emphasis' | 'media' | 'structure' | 'pages'
 
 /**
  * Slash menu entry. Texts live in the i18n files under `editor.blocks.<id>`:
@@ -12,19 +12,50 @@ export interface BlockEntry {
   icon: string
   /** Color token of the icon tile. */
   color: string
-  insert: (editor: Editor, range: Range) => void
+  insert: (editor: Editor, range: Range, host?: BlockHost) => void
+}
+
+/** What only the app can do. */
+export interface BlockHost {
+  /** Creates a page under the current one, links it from the block with this id, then opens it. */
+  createSubpage: (blockId: string) => void
 }
 
 const chain = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range)
 
 /** Inserts a block at the cursor, replacing the line when the slash command was all it contained. */
-function insertBlock(editor: Editor, range: Range, content: { type: string, attrs?: Record<string, unknown> }) {
+function insertBlock(editor: Editor, range: Range, content: JSONContent) {
   editor.chain().focus().deleteRange(range).run()
   const { $from } = editor.state.selection
   const emptyLine = $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0
   const at = emptyLine ? { from: $from.before(), to: $from.after() } : $from.after()
   const pos = typeof at === 'number' ? at : at.from
   editor.chain().insertContentAt(at, content).setNodeSelection(pos).run()
+}
+
+const columnsOf = (count: number): JSONContent => ({ type: 'columns', content: Array.from({ length: count }, () => ({ type: 'column', content: [{ type: 'paragraph' }] })) })
+const emptyTable = (rows: number, columns: number): JSONContent => ({
+  type: 'table',
+  content: Array.from({ length: rows }, (_, row) => ({
+    type: 'tableRow',
+    content: Array.from({ length: columns }, () => ({ type: row ? 'tableCell' : 'tableHeader', content: [{ type: 'paragraph' }] })),
+  })),
+})
+
+/** Day in the local calendar of the reader. */
+export function localIsoDate(offset = 0, from = new Date()): string {
+  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
+}
+export const dateMention = (date = localIsoDate()): JSONContent => ({ type: 'mention', attrs: { kind: 'date', target: date, label: date } })
+
+/** Inserts a block that contains text and puts the cursor `depth` positions inside, in its first line. */
+function insertContainer(editor: Editor, range: Range, content: JSONContent, depth: number) {
+  editor.chain().focus().deleteRange(range).run()
+  const { $from } = editor.state.selection
+  const emptyLine = $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0
+  const pos = emptyLine ? $from.before() : $from.after()
+  editor.chain().insertContentAt(emptyLine ? { from: pos, to: $from.after() } : pos, content).setTextSelection(pos + depth).run()
 }
 
 export const BLOCK_ENTRIES: BlockEntry[] = [
@@ -42,6 +73,25 @@ export const BLOCK_ENTRIES: BlockEntry[] = [
   { id: 'equation', group: 'emphasis', icon: 'sigma', color: 'purple', insert: (e, r) => insertBlock(e, r, { type: 'equation', attrs: { latex: '' } }) },
   { id: 'horizontalRule', group: 'emphasis', icon: 'minus', color: 'gray', insert: (e, r) => chain(e, r).setHorizontalRule().run() },
   { id: 'image', group: 'media', icon: 'image', color: 'pink', insert: (e, r) => insertBlock(e, r, { type: 'image' }) },
+  { id: 'video', group: 'media', icon: 'play', color: 'red', insert: (e, r) => insertBlock(e, r, { type: 'embed' }) },
+  { id: 'embed', group: 'media', icon: 'app-window', color: 'red', insert: (e, r) => insertBlock(e, r, { type: 'embed' }) },
+  { id: 'file', group: 'media', icon: 'paperclip', color: 'blue', insert: (e, r) => insertBlock(e, r, { type: 'file' }) },
+  { id: 'bookmark', group: 'media', icon: 'bookmark', color: 'teal', insert: (e, r) => insertBlock(e, r, { type: 'bookmark' }) },
+  { id: 'columns', group: 'structure', icon: 'columns-2', color: 'purple', insert: (e, r) => insertContainer(e, r, columnsOf(2), 3) },
+  { id: 'columns3', group: 'structure', icon: 'columns-3', color: 'purple', insert: (e, r) => insertContainer(e, r, columnsOf(3), 3) },
+  { id: 'table', group: 'structure', icon: 'table', color: 'orange', insert: (e, r) => insertContainer(e, r, emptyTable(3, 3), 4) },
+  { id: 'tableOfContents', group: 'structure', icon: 'table-of-contents', color: 'green', insert: (e, r) => insertBlock(e, r, { type: 'tableOfContents' }) },
+  { id: 'pageLink', group: 'pages', icon: 'arrow-up-right', color: 'orange', insert: (e, r) => insertBlock(e, r, { type: 'pageLink' }) },
+  {
+    id: 'subpage', group: 'pages', icon: 'file-plus', color: 'green',
+    insert: (e, r, host) => {
+      const id = crypto.randomUUID()
+      insertBlock(e, r, { type: 'pageLink', attrs: { id } })
+      host?.createSubpage(id)
+    },
+  },
+  { id: 'mention', group: 'pages', icon: 'at-sign', color: 'blue', insert: (e, r) => chain(e, r).insertContent('@').run() },
+  { id: 'date', group: 'pages', icon: 'calendar', color: 'green', insert: (e, r) => chain(e, r).insertContent([dateMention(), { type: 'text', text: ' ' }]).run() },
 ]
 
 const normalize = (text: string) => text.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase()
@@ -54,6 +104,7 @@ export function filterBlocks(query: string, texts: (id: string) => BlockTexts): 
   if (!q) return BLOCK_ENTRIES
   const score = (entry: BlockEntry) => {
     const { label, shortcut, keywords } = texts(entry.id)
+    if (normalize(shortcut) === q) return 4
     const words = normalize(`${shortcut} ${keywords}`).split(/[\s,]+/).filter(Boolean)
     if (words.includes(q)) return 3
     if (words.some(word => word.startsWith(q)) || normalize(label).startsWith(q)) return 2

@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
-import { contentFromJson, folioSchema, FULL_RECT, jsonToMarkdown, jsonToText, looksLikeMarkdown, markdownToJson, moveCrop, parseCrop, parseImageWidth, resizeCrop, stripMathDelimiters } from '../src/index.ts'
+import { contentFromJson, embedTarget, folioSchema, FULL_RECT, jsonToMarkdown, importedContent, jsonToText, looksLikeMarkdown, markdownToJson, moveCrop, parseCrop, parseImageWidth, readMarkdownFile, referencedFiles, resizeCrop, stripMathDelimiters } from '../src/index.ts'
 
 const roundTrip = (md: string) => jsonToMarkdown(markdownToJson(md)).trim()
 const types = (doc: JSONContent) => (doc.content ?? []).map(n => n.type)
 
+const cases: Record<string, string> = {}
+
 describe('markdown round trip', () => {
-  const cases: Record<string, string> = {
+  Object.assign(cases, {
     'paragraph with marks': 'Du **gras**, *italique*, ++souligné++, ~~barré~~, `code`, ==surligné== et [lien](https://example.com).',
     'headings': '# Un\n\n## Deux\n\n### Trois',
     'blockquote': '> Le bon outil\n>\n> sur deux paragraphes',
@@ -21,11 +23,20 @@ describe('markdown round trip', () => {
     'separator': 'avant\n\n---\n\naprès',
     'image': '![Légende](folio-file:0b5f1c7e-0000-4000-8000-000000000000)',
     'resized and cropped image': '![Légende](folio-file:0b5f1c7e-0000-4000-8000-000000000000 "width=400 crop=0.1,0.2,0.5,0.5,1.33")',
+    'attachment': '[Cahier [v2].pdf](folio-file:0b5f1c7e-0000-4000-8000-000000000000 "folio:file size=2400 mime=application/pdf")'.replace('[v2]', '\\[v2\\]'),
+    'bookmark': '[Tiptap](https://tiptap.dev/ "folio:bookmark | Un éditeur”s")',
+    'embed': '[https://youtu.be/abc](https://youtu.be/abc "folio:embed")',
+    'uploaded video': '[demo.mp4](folio-file:0b5f1c7e-0000-4000-8000-000000000000 "folio:embed")',
+    'page link': '[Stack technique](folio-page:0b5f1c7e-0000-4000-8000-000000000000 "folio:page")',
+    'table of contents': '[TOC]',
+    'mentions': 'Voir [@Maxence](folio-user:0b5f1c7e-0000-4000-8000-000000000000), [Stack](folio-page:0b5f1c7e-0000-4000-8000-000000000000) et [12 déc.](folio-date:2026-12-12).',
+    'columns': '<!-- columns -->\n\n<!-- column -->\n\nAvant\n\n- a\n- b\n\n<!-- column 1.5 -->\n\nAprès\n\n<!-- /columns -->',
+    'nested columns': '<!-- columns -->\n\n<!-- column -->\n\n<!-- columns -->\n\n<!-- column -->\n\na\n\n<!-- column -->\n\nb\n\n<!-- /columns -->\n\n<!-- column -->\n\nc\n\n<!-- /columns -->',
     'details': '<details>\n<summary>Titre</summary>\n\nContenu **gras**\n\n- a\n- b\n\n</details>',
     'nested details': '<details>\n<summary>A</summary>\n\n<details>\n<summary>B</summary>\n\nfond\n\n</details>\n\n</details>',
     'text color': 'Un <span data-text-color="red">mot rouge</span> ici',
     'colored highlight': 'Un <mark data-highlight="pink">mot rose</mark> ici',
-  }
+  })
   for (const [name, md] of Object.entries(cases)) {
     it(name, () => {
       expect(roundTrip(md)).toBe(md)
@@ -93,5 +104,51 @@ describe('image crop', () => {
     const tiny = resizeCrop(FULL_RECT, 'nw', 5, 5)
     expect(tiny.width).toBeCloseTo(0.05)
     expect(tiny.x + tiny.width).toBeCloseTo(1)
+  })
+})
+
+describe('tables', () => {
+  it('keeps cells, marks and pipes', () => {
+    const doc = markdownToJson('| Service | Port |\n| --- | --- |\n| **App** web | 3000 |\n| a \\| b | 5432 |')
+    expect(types(doc)).toEqual(['table'])
+    folioSchema().nodeFromJSON(doc).check()
+    expect(doc.content![0]!.content![0]!.content!.map(cell => cell.type)).toEqual(['tableHeader', 'tableHeader'])
+    const again = markdownToJson(jsonToMarkdown(doc))
+    expect(jsonToText(again)).toBe('Service\nPort\nApp web\n3000\na | b\n5432')
+  })
+})
+
+describe('embeds', () => {
+  it('rebuilds the address of known players only', () => {
+    expect(embedTarget('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s')?.src).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=65')
+    expect(embedTarget('https://youtu.be/dQw4w9WgXcQ')?.provider).toBe('YouTube')
+    expect(embedTarget('https://vimeo.com/123456/abcdef1234')?.src).toBe('https://player.vimeo.com/video/123456?dnt=1&h=abcdef1234')
+    expect(embedTarget('https://www.loom.com/share/0123456789abcdef')?.src).toBe('https://www.loom.com/embed/0123456789abcdef')
+    expect(embedTarget('https://www.figma.com/design/AbC123/Nom?node-id=1-2')?.src).toContain('embed_host=folio')
+    for (const url of ['javascript:alert(1)', 'https://evil.example/embed', 'https://youtube.com.evil.example/watch?v=a', 'https://www.youtube.com/watch?v="><script>', 'data:text/html,x', null]) expect(embedTarget(url)).toBeNull()
+  })
+})
+
+describe('import', () => {
+  it('takes the title from the front matter, the first heading or the file name', () => {
+    expect(readMarkdownFile('notes.md', '# Titre\n\nTexte')).toMatchObject({ title: 'Titre', content: { content: [{ type: 'paragraph' }] } })
+    expect(readMarkdownFile('notes.md', '---\ntitle: "Autre"\ntags: [a]\n---\n\nTexte').title).toBe('Autre')
+    expect(readMarkdownFile('Mes notes.markdown', 'Texte').title).toBe('Mes notes')
+    expect(types(readMarkdownFile('a.md', '---\n\nTexte\n\n---\n').content)).toEqual(['horizontalRule', 'paragraph', 'horizontalRule'])
+    expect(types(readMarkdownFile('a.md', '# Seul').content)).toEqual(['paragraph'])
+  })
+  it('gives fresh ids, drops unsafe links, refuses what is not in the schema', () => {
+    const link = (href: string): JSONContent => ({ type: 'paragraph', attrs: { id: 'x' }, content: [{ type: 'text', text: 'a', marks: [{ type: 'link', attrs: { href } }] }] })
+    const doc = importedContent({ type: 'doc', content: [link('javascript:alert(1)'), link('https://a.b')] })
+    expect(doc.content!.map(node => node.content![0]!.marks!.length)).toEqual([0, 1])
+    expect(new Set(doc.content!.map(node => node.attrs!.id)).size).toBe(2)
+    expect(() => importedContent({ type: 'doc', content: [{ type: 'script' }] })).toThrow()
+    expect(() => importedContent({ type: 'doc', content: [] })).toThrow()
+    let deep: JSONContent = { type: 'paragraph' }
+    for (let i = 0; i < 200; i++) deep = { type: 'blockquote', content: [deep] }
+    expect(() => importedContent({ type: 'doc', content: [deep] })).toThrow('too deep')
+  })
+  it('lists the stored files', () => {
+    expect(referencedFiles(markdownToJson(`${cases.attachment}\n\n${cases.image}`))).toEqual(['0b5f1c7e-0000-4000-8000-000000000000'])
   })
 })

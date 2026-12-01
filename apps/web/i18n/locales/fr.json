@@ -32,7 +32,12 @@
     "upload_incomplete": "L'envoi du fichier n'est pas terminé.",
     "upload_failed": "L'envoi du fichier a échoué.",
     "unsupported_image": "Format non pris en charge. Utilisez PNG, JPEG, GIF, WebP ou AVIF.",
-    "file_too_large": "Le fichier dépasse 25 Mo."
+    "file_too_large": "Le fichier dépasse 25 Mo.",
+    "file_empty": "Ce fichier est vide.",
+    "attachment_too_large": "Le fichier dépasse 200 Mo.",
+    "outdated_client": "Folio a été mis à jour : rechargez la page.",
+    "import_unsupported": "Seuls les fichiers Markdown de 5 Mo au maximum peuvent être importés.",
+    "export_failed": "L'export a échoué. Réessayez."
   },
   "auth": {
     "login": "Se connecter",
@@ -127,7 +132,8 @@
     "saving": "Enregistrement…",
     "saved": "Enregistré",
     "offline": "Hors ligne : gardez cet onglet ouvert",
-    "denied": "Accès refusé à ce document"
+    "denied": "Accès refusé à ce document",
+    "outdated": "Folio a été mis à jour : rechargez la page"
   },
   "editor": {
     "label": "Contenu de la page",
@@ -140,7 +146,9 @@
       "text": "Texte",
       "lists": "Listes",
       "emphasis": "Mise en valeur",
-      "media": "Médias"
+      "media": "Médias",
+      "structure": "Structure",
+      "pages": "Pages et mentions"
     },
     "slash": {
       "label": "Insérer un bloc"
@@ -229,6 +237,78 @@
         "hint": "Envoyer une image avec légende",
         "shortcut": "image",
         "keywords": "photo illustration"
+      },
+      "video": {
+        "label": "Vidéo",
+        "hint": "YouTube, Vimeo, Loom ou fichier",
+        "shortcut": "vidéo",
+        "keywords": "youtube vimeo loom film mp4"
+      },
+      "embed": {
+        "label": "Intégration",
+        "hint": "Figma, CodePen, Spotify…",
+        "shortcut": "intégrer",
+        "keywords": "embed iframe figma spotify codepen"
+      },
+      "file": {
+        "label": "Fichier joint",
+        "hint": "Tout type de fichier, jusqu'à 200 Mo",
+        "shortcut": "fichier",
+        "keywords": "pdf document pièce jointe télécharger"
+      },
+      "bookmark": {
+        "label": "Signet web",
+        "hint": "Lien avec aperçu",
+        "shortcut": "signet",
+        "keywords": "bookmark url site lien web"
+      },
+      "columns": {
+        "label": "2 colonnes",
+        "hint": "Blocs côte à côte",
+        "shortcut": "colonnes",
+        "keywords": "colonne côte"
+      },
+      "columns3": {
+        "label": "3 colonnes",
+        "hint": "Jusqu'à 5 avec le menu du bloc",
+        "shortcut": "colonnes3",
+        "keywords": "colonne côte"
+      },
+      "table": {
+        "label": "Tableau simple",
+        "hint": "Lignes et colonnes de texte",
+        "shortcut": "tableau",
+        "keywords": "table grille"
+      },
+      "tableOfContents": {
+        "label": "Table des matières",
+        "hint": "Générée depuis les titres",
+        "shortcut": "sommaire",
+        "keywords": "toc plan"
+      },
+      "pageLink": {
+        "label": "Lien vers une page",
+        "hint": "Référence une page existante",
+        "shortcut": "lien",
+        "keywords": "page renvoi"
+      },
+      "subpage": {
+        "label": "Sous-page",
+        "hint": "Crée une page dans celle-ci",
+        "shortcut": "page",
+        "keywords": "sous-page enfant nouvelle"
+      },
+      "mention": {
+        "label": "Mention",
+        "hint": "Personne, page ou date",
+        "shortcut": "mention",
+        "keywords": "{'@'} personne"
+      },
+      "date": {
+        "label": "Date",
+        "hint": "Date du jour, modifiable",
+        "shortcut": "date",
+        "keywords": "aujourd'hui calendrier"
       }
     },
     "block": {
@@ -318,6 +398,86 @@
         "sw": "Coin bas gauche",
         "w": "Bord gauche"
       }
+    },
+    "file": {
+      "pick": "Cliquer ou glisser un fichier",
+      "unnamed": "Fichier",
+      "download": "Télécharger {name}",
+      "downloadShort": "Télécharger",
+      "progress": "Envoi… {percent} %"
+    },
+    "bookmark": {
+      "address": "Adresse du signet",
+      "placeholder": "Coller l'adresse d'une page web",
+      "loading": "Lecture de la page…",
+      "invalid": "Cette adresse n'est pas valide."
+    },
+    "embed": {
+      "video": "Vidéo",
+      "address": "Adresse à intégrer",
+      "placeholder": "Coller un lien YouTube, Vimeo, Loom, Figma…",
+      "upload": "Envoyer une vidéo",
+      "unsupported": "Ce site ne peut pas être intégré.",
+      "toBookmark": "En faire un signet"
+    },
+    "pageLink": {
+      "search": "Rechercher une page",
+      "missing": "Page introuvable",
+      "missingNamed": "Page introuvable ({title})"
+    },
+    "toc": {
+      "empty": "Ajoutez des titres : ils apparaîtront ici."
+    },
+    "mention": {
+      "menu": "Mentionner",
+      "groups": {
+        "user": "Personnes",
+        "date": "Dates",
+        "page": "Pages"
+      },
+      "today": "Aujourd'hui",
+      "tomorrow": "Demain",
+      "yesterday": "Hier",
+      "date": "Date",
+      "changeDate": "Changer la date, actuelle : {date}"
+    },
+    "columns": {
+      "resize": "Redimensionner les colonnes : flèches gauche et droite",
+      "add": "Ajouter une colonne à droite",
+      "remove": "Retirer cette colonne"
+    },
+    "table": {
+      "label": "Actions sur le tableau",
+      "row": "Ligne",
+      "column": "Colonne",
+      "addRowBefore": "Insérer au-dessus",
+      "addRowAfter": "Insérer en dessous",
+      "deleteRow": "Supprimer la ligne",
+      "addColumnBefore": "Insérer à gauche",
+      "addColumnAfter": "Insérer à droite",
+      "deleteColumn": "Supprimer la colonne",
+      "toggleHeaderRow": "Ligne d'en-tête",
+      "toggleHeaderColumn": "Colonne d'en-tête",
+      "deleteTable": "Supprimer le tableau"
     }
+  },
+  "search": {
+    "open": "Rechercher",
+    "shortcut": "Ctrl K",
+    "title": "Rechercher",
+    "help": "Recherche dans les pages de l'équipe",
+    "placeholder": "Rechercher dans l'équipe…",
+    "results": "Résultats",
+    "recent": "Modifiées récemment",
+    "empty": "Aucune page trouvée"
+  },
+  "import": {
+    "title": "Importer du Markdown",
+    "done": "{n} page importée | {n} pages importées",
+    "failed": "Import impossible : {files}"
+  },
+  "export": {
+    "markdown": "Exporter en Markdown",
+    "json": "Exporter en JSON"
   }
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { canTurnInto, colorBlocks, type ColorToken, deleteBlocks, duplicateBlocks, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
+import { addColumn, canTurnInto, colorBlocks, columnAt, type ColorToken, deleteBlocks, duplicateBlocks, MAX_COLUMNS, removeColumn, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
 import { DragHandle } from '@tiptap/extension-drag-handle-vue-3'
 import { isNodeRangeSelection } from '@tiptap/extension-node-range'
-import type { Node as PMNode } from '@tiptap/pm/model'
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/vue-3'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
@@ -25,6 +25,18 @@ const nested = {
     // The first line of a callout stands for the callout itself: moving or coloring it acts on the whole box.
     evaluate: ({ node: candidate, parent, isFirst }: { node: PMNode, parent: PMNode | null, isFirst: boolean }) =>
       (isFirst && candidate.isTextblock && parent?.type.name === 'callout' ? 1000 : 0),
+  }, {
+    id: 'columnParts',
+    // Columns are laid out by their row; their blocks have handles of their own.
+    evaluate: ({ node: candidate }: { node: PMNode }) => (candidate.type.name === 'column' ? 1000 : 0),
+  }, {
+    id: 'tableParts',
+    // A table moves as a whole.
+    evaluate: ({ node: candidate, $pos }: { node: PMNode, $pos: ResolvedPos }) => {
+      if (['tableRow', 'tableCell', 'tableHeader'].includes(candidate.type.name)) return 1000
+      for (let depth = $pos.depth; depth > 0; depth--) if ($pos.node(depth).type.name === 'table') return 1000
+      return 0
+    },
   }],
 }
 
@@ -73,6 +85,7 @@ const items = computed<DropdownMenuItem[][]>(() => {
   if (!open.value) return []
   const convertible = canTurnInto(props.editor, ranges())
   const colorable = ranges().some(({ from }) => 'blockColor' in (props.editor.state.doc.nodeAt(from)?.attrs ?? {}))
+  const column = pos.value >= 0 ? columnAt(props.editor, pos.value) : null
   return [
     [
       ...(convertible ? [{
@@ -83,9 +96,18 @@ const items = computed<DropdownMenuItem[][]>(() => {
       { label: t('editor.block.duplicate'), icon: 'i-lucide-copy', kbds: ['meta', 'd'], onSelect: () => duplicateBlocks(props.editor, ranges()) },
       { label: t('editor.block.copyLink'), icon: 'i-lucide-link', onSelect: copyLink },
     ],
+    ...(column ? [[
+      { label: t('editor.columns.add'), icon: 'i-lucide-between-horizontal-start', disabled: column.row.childCount >= MAX_COLUMNS, onSelect: () => addColumn(props.editor, pos.value) },
+      { label: t('editor.columns.remove'), icon: 'i-lucide-columns-2', onSelect: () => removeColumn(props.editor, pos.value) },
+    ]] : []),
     [{ label: t('editor.block.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => deleteBlocks(props.editor, ranges()) }],
   ]
 })
+/** The next key, such as undo, must reach the text. */
+const backToText = (event: Event) => {
+  event.preventDefault()
+  props.editor.view.focus()
+}
 const setColor = (kind: 'blockColor' | 'blockBackground', color: ColorToken | null) => {
   colorBlocks(props.editor, ranges(), kind, color)
   open.value = false
@@ -105,7 +127,7 @@ const setColor = (kind: 'blockColor' | 'blockBackground', color: ColorToken | nu
         :aria-label="t('editor.block.handle')" aria-haspopup="menu" :aria-expanded="open" data-testid="block-handle" @click="open = true"
       >
         <UIcon name="i-lucide-grip-vertical" class="size-4" />
-        <UDropdownMenu v-model:open="open" :items="items" :content="{ align: 'start', side: 'bottom' }" :ui="{ content: 'w-60' }">
+        <UDropdownMenu v-model:open="open" :items="items" :content="{ align: 'start', side: 'bottom', onCloseAutoFocus: backToText }" :ui="{ content: 'w-60' }">
           <span aria-hidden="true" tabindex="-1" class="pointer-events-none absolute inset-0" />
           <template #colors>
             <EditorColorGrid

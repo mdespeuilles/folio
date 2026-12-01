@@ -1,4 +1,5 @@
 import { Details as BaseDetails, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
+import { lineStart } from './line-start.ts'
 
 type Token = { type: string, raw?: string, tokens?: Token[] }
 
@@ -8,7 +9,7 @@ export const Details = BaseDetails.extend({
   markdownTokenizer: {
     name: 'details',
     level: 'block',
-    start: (src: string) => src.search(/^<details>/m),
+    start: lineStart(/<details>/),
     tokenize(src, _tokens, lexer) {
       const open = /^<details>\s*<summary>([^\n]*)<\/summary>[^\S\n]*\n?/.exec(src)
       if (!open) return undefined

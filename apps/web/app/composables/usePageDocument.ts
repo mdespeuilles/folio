@@ -1,7 +1,8 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider'
+import { SCHEMA_VERSION } from '@folio/editor'
 import * as Y from 'yjs'
 
-export type SyncStatus = 'connecting' | 'saving' | 'saved' | 'offline' | 'denied'
+export type SyncStatus = 'connecting' | 'saving' | 'saved' | 'offline' | 'denied' | 'outdated'
 
 interface OpenDocument { doc: Y.Doc, provider: HocuspocusProvider, status: Ref<SyncStatus>, synced: Ref<boolean>, readOnly: Ref<boolean>, users: number, metaListeners: Set<() => void> }
 
@@ -36,17 +37,18 @@ export function openPageDocument(team: string, pageId: string, collabUrl: string
     const fetchToken = async (): Promise<string> => {
       for (let delay = 1000; ; delay = Math.min(delay * 2, 15_000)) {
         try {
-          return (await $fetch<{ token: string }>(`/api/t/${team}/pages/${pageId}/collab-token`, { method: 'POST' })).token
+          return (await $fetch<{ token: string }>(`/api/t/${team}/pages/${pageId}/collab-token`, { method: 'POST', body: { schemaVersion: SCHEMA_VERSION } })).token
         }
         catch (error) {
           const code = (error as { statusCode?: number }).statusCode ?? 0
-          if (closed || [401, 403, 404].includes(code)) throw error
+          if (code === 409) status.value = 'outdated'
+          if (closed || [401, 403, 404, 409].includes(code)) throw error
           await new Promise(resolve => setTimeout(resolve, delay))
         }
       }
     }
     const update = () => {
-      if (status.value === 'denied') return
+      if (status.value === 'denied' || status.value === 'outdated') return
       const connected = socket!.status === 'connected'
       status.value = !connected ? (synced.value ? 'offline' : 'connecting') : provider.hasUnsyncedChanges ? 'saving' : synced.value ? 'saved' : 'connecting'
     }
@@ -62,7 +64,7 @@ export function openPageDocument(team: string, pageId: string, collabUrl: string
       onAuthenticated: ({ scope }) => { readOnly.value = scope === 'readonly' },
       onAuthenticationFailed: () => {
         // The collab server also refuses while its database is unreachable: try again before giving up.
-        if (closed) return
+        if (closed || status.value === 'outdated') return
         if (++denials > MAX_DENIALS) { status.value = 'denied'; return }
         setTimeout(() => {
           if (!closed && socket!.status === 'connected') provider.onOpen(new Event('open'))
