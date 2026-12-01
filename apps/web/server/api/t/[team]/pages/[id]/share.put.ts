@@ -15,7 +15,7 @@ export default defineTeamHandler(async (event, { userId, team, withTeam }) => {
   const { password, expiresAt, ...input } = await body(event, schema)
   // Checked first: a member learns nothing about pages they cannot name.
   await withTeam(({ shares }) => shares.get(id))
-  if (!canManageShares(team.role)) throw apiError(403, 'forbidden_role')
+  if (!canManageTeam(team.role)) throw apiError(403, 'forbidden_role')
   const passwordHash = password ? await hashPassword(password) : password
   return withTeam(({ shares }) => shares.save(id, userId, { ...input, passwordHash, expiresAt: typeof expiresAt === 'string' ? new Date(expiresAt) : expiresAt }))
 })

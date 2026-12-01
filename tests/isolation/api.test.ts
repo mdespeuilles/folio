@@ -25,10 +25,13 @@ beforeAll(async () => {
   const base = await b.request('POST', b.api('/databases'), { ...newDatabase(), title: 'Secret de B', pageId: page })
   expect(base.status).toBe(200)
   database = base.data.id
+  await b.request('POST', b.api('/tokens'), { name: 'Jeton de B', write: true })
+  token = (await b.request('GET', b.api('/tokens'))).data[0].id
   expect((await b.request('POST', b.api(`/databases/${database}/rows`), { id: ROW, values: { [FIELD]: 'Secret de B' } })).status).toBe(200)
 })
 
 let database: string
+let token: string
 const [FIELD, STATUS, VIEW, ROW] = Array.from({ length: 4 }, () => crypto.randomUUID()) as [string, string, string, string]
 const OPTIONS = ['À faire', 'Terminé'].map((name, i) => ({ id: crypto.randomUUID(), name, color: i ? 'green' : 'gray' }))
 const view = (id: string) => ({ id, name: 'Tableau', type: 'table', filter: { match: 'all', conditions: [] }, sorts: [], hidden: [], widths: {}, summaries: {} })
@@ -68,6 +71,9 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'favorites/index.get.ts': { method: 'GET', path: () => '/favorites' },
   'favorites/[id]/index.put.ts': { method: 'PUT', path: () => `/favorites/${page}` },
   'favorites/[id]/index.delete.ts': { method: 'DELETE', path: () => `/favorites/${page}` },
+  'tokens/index.get.ts': { method: 'GET', path: () => '/tokens' },
+  'tokens/index.post.ts': { method: 'POST', path: () => '/tokens', body: () => ({ name: 'pirate', write: true }) },
+  'tokens/[id]/index.delete.ts': { method: 'DELETE', path: () => `/tokens/${token}` },
   'search.get.ts': { method: 'GET', path: () => '/search?q=secret' },
   'unfurl.post.ts': { method: 'POST', path: () => '/unfurl', body: () => ({ url: 'https://example.com' }) },
   'trash/index.get.ts': { method: 'GET', path: () => '/trash' },
@@ -77,7 +83,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'search.get.ts', 'unfurl.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {
@@ -132,7 +138,7 @@ describe('isolation between teams', () => {
   })
 
   it('search, members and link previews stay inside the team', async () => {
-    expect((await b.request('GET', b.api('/search?q=secr'))).data).toMatchObject([{ id: page }])
+    expect((await b.request('GET', b.api('/search?q=secr'))).data).toMatchObject([{ kind: 'page', id: page }, { kind: 'row', id: ROW, databaseId: database }])
     expect((await a.request('GET', a.api('/search?q=secret'))).data).toEqual([])
     expect((await a.request('GET', a.api('/members'))).data).toEqual([{ id: a.user.id, name: 'alice' }])
     expect((await a.request('POST', a.api('/unfurl'), { url: 'javascript:alert(1)' })).status).toBe(422)

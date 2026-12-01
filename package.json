@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "4.9.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nuxt/eslint-config": "1.17.0",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.11",

@@ -9,6 +9,8 @@ const { data: database, error } = await useFetch<DatabaseItem>(`/api/t/${slug.va
 if (error.value || !database.value) throw createError({ statusCode: 404, fatal: true })
 const path = computed(() => (database.value && byId.value.has(database.value.pageId) ? ancestors(database.value.pageId) : []))
 useHead({ title: () => database.value?.title || t('database.untitled') })
+// A result of the search opens its row.
+const openRow = computed(() => (typeof route.query.row === 'string' ? route.query.row : undefined))
 const removed = () => { navigateTo(database.value && byId.value.has(database.value.pageId) ? `/t/${slug.value}/p/${database.value.pageId}` : `/t/${slug.value}`) }
 </script>
 
@@ -27,7 +29,7 @@ const removed = () => { navigateTo(database.value && byId.value.has(database.val
     </header>
     <div class="w-full px-5 pb-24 pt-7 sm:px-12">
       <ClientOnly>
-        <DatabaseView :database-id="id" :team="slug" :storage-key="id" editable @renamed="title => { if (database) database.title = title }" @removed="removed" />
+        <DatabaseView :database-id="id" :team="slug" :storage-key="id" editable :open-row="openRow" @renamed="title => { if (database) database.title = title }" @removed="removed" />
       </ClientOnly>
     </div>
   </div>

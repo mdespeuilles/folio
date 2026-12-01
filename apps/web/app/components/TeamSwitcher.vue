@@ -9,6 +9,7 @@ const { show } = useApiError()
 
 const current = computed(() => me.value?.teams.find(team => team.slug === slug.value))
 const createOpen = ref(false)
+const tokensOpen = ref(false)
 const name = ref('')
 const pending = ref(false)
 
@@ -17,6 +18,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
   (me.value?.teams ?? []).map(team => ({
     label: team.name, team, slot: 'team' as const, type: 'checkbox' as const, checked: team.slug === slug.value, onSelect: () => navigateTo(`/t/${team.slug}`),
   })),
+  ...(current.value && ['owner', 'admin'].includes(current.value.role) ? [[{ label: t('tokens.title'), icon: 'i-lucide-plug', onSelect: () => { tokensOpen.value = true } }]] : []),
   [{ label: t('team.create'), icon: 'i-lucide-plus', onSelect: () => { createOpen.value = true } }],
   [{
     label: t('locale.label'), icon: 'i-lucide-languages',
@@ -54,6 +56,7 @@ async function create() {
         <PageTile :icon="(item as any).team.icon" :color="(item as any).team.color" />
       </template>
     </UDropdownMenu>
+    <TokensModal v-model:open="tokensOpen" />
     <UModal v-model:open="createOpen" :title="t('team.create')" :description="t('team.createHelp')">
       <template #body>
         <form class="flex flex-col gap-4" @submit.prevent="create">

@@ -48,7 +48,10 @@
     "too_many_rows": "Une base a 5 000 lignes au maximum.",
     "last_view": "Une base garde au moins une vue.",
     "wrong_password": "Mot de passe incorrect.",
-    "forbidden_role": "Seuls le propriétaire et les administrateurs de l'équipe peuvent faire cela."
+    "forbidden_role": "Seuls le propriétaire et les administrateurs de l'équipe peuvent faire cela.",
+    "too_many_tokens": "Une équipe a 50 jetons au maximum.",
+    "collab_unavailable": "Le serveur de synchronisation ne répond pas.",
+    "method_not_allowed": "Cette méthode n'est pas acceptée ici."
   },
   "auth": {
     "login": "Se connecter",
@@ -505,7 +508,7 @@
     "open": "Rechercher",
     "shortcut": "Ctrl K",
     "title": "Rechercher",
-    "help": "Recherche dans les pages de l'équipe",
+    "help": "Recherche dans les pages et les bases de l'équipe",
     "placeholder": "Rechercher dans l'équipe…",
     "results": "Résultats",
     "recent": "Modifiées récemment",
@@ -714,5 +717,28 @@
     "revokeAction": "Révoquer",
     "revoked": "Lien révoqué",
     "view": "Voir la page publique"
+  },
+  "tokens": {
+    "title": "Accès MCP",
+    "help": "Un jeton donne accès aux pages et aux bases de cette équipe, en votre nom, à un programme comme Claude.",
+    "endpoint": "Adresse",
+    "name": "Nom du jeton",
+    "namePlaceholder": "Claude sur mon ordinateur",
+    "write": "Autoriser l'écriture",
+    "writeHelp": "Sinon, le programme peut seulement lire.",
+    "create": "Créer un jeton",
+    "created": "Copiez ce jeton maintenant : il ne sera plus affiché.",
+    "token": "Jeton",
+    "command": "Pour l'ajouter à Claude Code :",
+    "copyCommand": "Copier la commande",
+    "list": "Jetons",
+    "readWrite": "{hint}… · lecture et écriture · {owner}",
+    "readOnly": "{hint}… · lecture seule · {owner}",
+    "lastUsed": "Utilisé le {date}",
+    "neverUsed": "Jamais utilisé",
+    "revokeOf": "Révoquer {name}",
+    "none": "Aucun jeton.",
+    "revokeTitle": "Révoquer « {name} » ?",
+    "revokeHelp": "Le programme qui l'utilise perdra aussitôt son accès."
   }
 }

@@ -15,6 +15,7 @@
     "@folio/storage": "workspace:*",
     "@hocuspocus/provider": "4.9.0",
     "@iconify-json/lucide": "1.2.161",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nuxt/ui": "4.13.1",
     "@nuxtjs/i18n": "10.7.0",
     "@tiptap/core": "3.35.1",

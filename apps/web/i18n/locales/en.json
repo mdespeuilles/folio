@@ -48,7 +48,10 @@
     "too_many_rows": "A database has at most 5,000 rows.",
     "last_view": "A database keeps at least one view.",
     "wrong_password": "Wrong password.",
-    "forbidden_role": "Only the owner and the admins of the team can do this."
+    "forbidden_role": "Only the owner and the admins of the team can do this.",
+    "too_many_tokens": "A team has at most 50 tokens.",
+    "collab_unavailable": "The sync server does not answer.",
+    "method_not_allowed": "This method is not accepted here."
   },
   "auth": {
     "login": "Sign in",
@@ -505,7 +508,7 @@
     "open": "Search",
     "shortcut": "Ctrl K",
     "title": "Search",
-    "help": "Search the pages of the team",
+    "help": "Search the pages and databases of the team",
     "placeholder": "Search the team…",
     "results": "Results",
     "recent": "Recently edited",
@@ -714,5 +717,28 @@
     "revokeAction": "Revoke",
     "revoked": "Link revoked",
     "view": "View public page"
+  },
+  "tokens": {
+    "title": "MCP access",
+    "help": "A token gives a program such as Claude access to the pages and databases of this team, in your name.",
+    "endpoint": "Address",
+    "name": "Token name",
+    "namePlaceholder": "Claude on my computer",
+    "write": "Allow writing",
+    "writeHelp": "Otherwise the program can only read.",
+    "create": "Create a token",
+    "created": "Copy this token now: it will not be shown again.",
+    "token": "Token",
+    "command": "To add it to Claude Code:",
+    "copyCommand": "Copy the command",
+    "list": "Tokens",
+    "readWrite": "{hint}… · read and write · {owner}",
+    "readOnly": "{hint}… · read only · {owner}",
+    "lastUsed": "Used on {date}",
+    "neverUsed": "Never used",
+    "revokeOf": "Revoke {name}",
+    "none": "No token.",
+    "revokeTitle": "Revoke “{name}”?",
+    "revokeHelp": "The program that uses it will lose its access at once."
   }
 }

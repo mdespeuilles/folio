@@ -2,7 +2,7 @@
 import { type Field, newView, queryRows, type View } from '@folio/db/model'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
-const props = defineProps<{ databaseId: string, team: string, editable: boolean, inline?: boolean, storageKey: string }>()
+const props = defineProps<{ databaseId: string, team: string, editable: boolean, inline?: boolean, storageKey: string, openRow?: string }>()
 const emit = defineEmits<{ renamed: [title: string], removed: [] }>()
 const { t } = useI18n()
 const { labels } = useValueFormat()
@@ -42,6 +42,7 @@ const rows = computed(() => {
 })
 
 const opened = ref<string | null>(null)
+watch([() => props.openRow, () => !!data.value], ([row, loaded]) => { if (row && loaded) opened.value = row }, { immediate: true })
 const table = useTemplateRef<{ focusRow: (id: string) => Promise<void> }>('table')
 async function addRow() {
   if (!view.value) return

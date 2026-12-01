@@ -22,6 +22,14 @@ pnpm dev                  # http://localhost:3100
 | `pnpm run licenses` | Contrôle des licences de tout l'arbre |
 | `pnpm db:generate` / `pnpm db:migrate` | Créer / appliquer les migrations |
 
+## MCP
+
+Dans l'app : menu de l'équipe, « Accès MCP ». Le jeton affiché une seule fois donne accès à cette équipe seulement, en lecture ou en lecture et écriture.
+
+```sh
+claude mcp add --transport http folio http://localhost:3100/mcp --header "Authorization: Bearer folio_…"
+```
+
 ## NAS
 
 ```sh

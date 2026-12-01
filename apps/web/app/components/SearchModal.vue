@@ -4,18 +4,27 @@ const { t } = useI18n()
 const { slug, list, byId, ancestors } = usePages()
 const { show } = useApiError()
 const query = ref('')
-const results = ref<{ id: string, snippet: string }[]>([])
+interface PageHit { kind: 'page', id: string, snippet: string }
+interface RowHit { kind: 'row', id: string, databaseId: string, databaseTitle: string, icon: string, color: string, title: string, snippet: string }
+interface ResultItem { key: string, to: string, title: string, icon: string, color: string, path: string, snippet: string }
+const results = ref<(PageHit | RowHit)[]>([])
 const loading = ref(false)
 const active = ref(0)
 const root = useTemplateRef<HTMLElement>('root')
 
-const recent = computed(() => [...list.value].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8).map(page => ({ id: page.id, snippet: '' })))
-// A result trashed a moment ago is no longer in the tree.
-const items = computed(() => (query.value.trim() ? results.value : recent.value).flatMap((item) => {
-  const page = byId.value.get(item.id)
-  return page ? [{ ...item, page }] : []
-}))
 const path = (id: string) => ancestors(id).slice(0, -1).map(page => page.title || t('page.untitled')).join(' › ')
+const recent = computed<PageHit[]>(() => [...list.value].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8).map(page => ({ kind: 'page', id: page.id, snippet: '' })))
+const items = computed<ResultItem[]>(() => (query.value.trim() ? results.value : recent.value).flatMap((item): ResultItem[] => {
+  if (item.kind === 'row') {
+    return [{
+      key: item.id, to: `/t/${slug.value}/d/${item.databaseId}?row=${item.id}`, title: item.title || t('page.untitled'), icon: item.icon, color: item.color,
+      path: item.databaseTitle || t('database.untitled'), snippet: item.snippet,
+    }]
+  }
+  // A result trashed a moment ago is no longer in the tree.
+  const page = byId.value.get(item.id)
+  return page ? [{ key: page.id, to: `/t/${slug.value}/p/${page.id}`, title: page.title || t('page.untitled'), icon: page.icon, color: page.color, path: path(page.id), snippet: item.snippet }] : []
+}))
 /** U+0001 and U+0002 surround the matches: split, never rendered as HTML. */
 const parts = (snippet: string) => snippet.split(/[\u0001\u0002]/).map((text, index) => ({ text, match: index % 2 === 1 })) // eslint-disable-line no-control-regex
 
@@ -46,16 +55,16 @@ watch(active, async () => {
   await nextTick()
   root.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
 })
-function go(id: string | undefined) {
-  if (!id) return
+function go(item: ResultItem | undefined) {
+  if (!item) return
   open.value = false
-  navigateTo(`/t/${slug.value}/p/${id}`)
+  navigateTo(item.to)
 }
 function onKeydown(event: KeyboardEvent) {
   const count = items.value.length
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
   if (step && count) active.value = (active.value + step + count) % count
-  else if (event.key === 'Enter' && !event.isComposing) go(items.value[active.value]?.id)
+  else if (event.key === 'Enter' && !event.isComposing) go(items.value[active.value])
   else return
   event.preventDefault()
 }
@@ -74,12 +83,12 @@ function onKeydown(event: KeyboardEvent) {
         </p>
         <ul id="search-results" role="listbox" :aria-label="t('search.results')" class="max-h-[50vh] overflow-y-auto">
           <li
-            v-for="(item, index) in items" :id="`search-${index}`" :key="item.id" role="option" :aria-selected="index === active" class="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 aria-selected:bg-elevated"
-            @mousemove="active = index" @click="go(item.id)"
+            v-for="(item, index) in items" :id="`search-${index}`" :key="item.key" role="option" :aria-selected="index === active" class="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 aria-selected:bg-elevated"
+            @mousemove="active = index" @click="go(item)"
           >
-            <PageTile :icon="item.page.icon" :color="item.page.color" class="mt-0.5" />
+            <PageTile :icon="item.icon" :color="item.color" class="mt-0.5" />
             <span class="flex min-w-0 flex-1 flex-col">
-              <span class="flex items-baseline gap-2"><span class="truncate font-medium">{{ item.page.title || t('page.untitled') }}</span><span class="ml-auto shrink-0 truncate text-xs text-muted">{{ path(item.id) }}</span></span>
+              <span class="flex items-baseline gap-2"><span class="truncate font-medium">{{ item.title }}</span><span class="ml-auto shrink-0 truncate text-xs text-muted">{{ item.path }}</span></span>
               <span v-if="item.snippet" class="line-clamp-2 text-[13px] text-muted"><template v-for="(part, i) in parts(item.snippet)" :key="i"><mark v-if="part.match" class="rounded-sm bg-(--bg-yellow) text-inherit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
             </span>
           </li>

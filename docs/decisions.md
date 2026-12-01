@@ -130,3 +130,24 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 ### Mot de passe
 - argon2 ; 10 essais par visiteur et 300 au total par quart d'heure. Le cookie (30 jours, HttpOnly) est signé avec `NUXT_APP_SECRET` et dépend du mot de passe : le changer verrouille la page pour tous.
 - Le titre de la page et le nom de l'auteur s'affichent avant le mot de passe, comme sur la maquette.
+
+## Étape 5
+
+### Accès
+- `/mcp` est sans session : chaque requête porte son jeton, qui fixe l'équipe. Un cookie ne suffit jamais. Le rôle du membre est relu à chaque appel : retiré de l'équipe ou devenu invité, son jeton ne marche plus.
+- Seul le SHA-256 du jeton est stocké (256 bits aléatoires). Comme pour les liens publics, une politique RLS ne laisse lire que le jeton présenté.
+- Un jeton est en lecture, ou en lecture et écriture ; les outils d'écriture n'existent pas pour le premier. Le propriétaire et les administrateurs gèrent les jetons.
+- Un id d'une autre équipe, inconnu ou à la corbeille : la même réponse, « Not found. »
+
+### Écritures
+- Les outils ouvrent la page comme un onglet, par le serveur collab (`COLLAB_INTERNAL_URL` dans Docker), et répondent quand il a tout reçu. Les onglets ouverts suivent, et ce qu'on y tape au même moment est gardé. Si le serveur collab ne répond pas, rien n'est changé ; la lecture se rabat sur la base.
+- `update_page` garde l'id des blocs inchangés, et de ceux que précède leur commentaire `<!-- id: … -->`. Couleurs et icônes, que le Markdown ne sait pas dire, sont conservées.
+- Un bloc qui ne tient pas à sa place est refusé avec une explication : ProseMirror n'a jamais le droit de déplacer autre chose.
+- `upsert_rows` écrit toutes les lignes, ou aucune. Les options inconnues sont refusées, sauf `create_options`.
+- Le Markdown est lu sans DOM : les couleurs en ligne sont reconnues, tout autre HTML reste du texte (limite de l'étape 1 levée).
+
+### Recherche dans les lignes
+- `database_rows.search_text` est tenu par le dépôt (textes, nombres, dates, noms d'options) et indexé comme les pages. Les pages liées n'y sont pas : elles se trouvent elles-mêmes.
+
+### Dépendance
+- `@modelcontextprotocol/sdk` (MIT), déjà dans la stack ; transport « web standard », sans Express.
