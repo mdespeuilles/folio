@@ -30,7 +30,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/index.get.ts': { method: 'GET', path: () => '/pages' },
   'pages/index.post.ts': { method: 'POST', path: () => '/pages', body: () => ({ title: 'intrus', parentId: page }) },
   'pages/[id]/index.get.ts': { method: 'GET', path: () => `/pages/${page}` },
-  'pages/[id]/index.patch.ts': { method: 'PATCH', path: () => `/pages/${page}`, body: () => ({ title: 'pirate' }) },
+  'pages/[id]/index.patch.ts': { method: 'PATCH', path: () => `/pages/${page}`, body: () => ({ title: 'pirate', fullWidth: true }) },
   'pages/[id]/index.delete.ts': { method: 'DELETE', path: () => `/pages/${page}` },
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },

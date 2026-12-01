@@ -42,7 +42,7 @@ export function usePages() {
     await refresh()
     return page
   }
-  const update = async (id: string, patch: { title?: string, icon?: string, color?: string }, options: { keepalive?: boolean } = {}) => {
+  const update = async (id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean }, options: { keepalive?: boolean } = {}) => {
     patchLocal(id, patch)
     await $fetch(`${base()}/pages/${id}`, { method: 'PATCH', body: patch, keepalive: options.keepalive })
   }

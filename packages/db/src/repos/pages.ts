@@ -10,6 +10,7 @@ const summary = {
   title: pages.title,
   icon: pages.icon,
   color: pages.color,
+  fullWidth: pages.fullWidth,
   updatedAt: pages.updatedAt,
   deletedAt: pages.deletedAt,
 }
@@ -71,7 +72,7 @@ export function pagesRepo(tx: Tx, teamId: string) {
       return row!
     },
 
-    async update(id: string, patch: { title?: string, icon?: string, color?: string }): Promise<PageSummary> {
+    async update(id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean }): Promise<PageSummary> {
       const [row] = await tx.update(pages).set({ ...patch, updatedAt: new Date() })
         .where(and(own(id), isNull(pages.deletedAt))).returning(summary)
       if (!row) throw new NotFoundError()

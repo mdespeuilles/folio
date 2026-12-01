@@ -5,6 +5,7 @@ export interface PageItem {
   title: string
   icon: string
   color: string
+  fullWidth: boolean
   updatedAt: string
   deletedAt: string | null
 }

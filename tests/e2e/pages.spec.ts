@@ -122,3 +122,22 @@ test('teams: create, switch, and nothing crosses over', async ({ folio, page, br
   await expect(stranger.page.getByText('Page introuvable')).toBeVisible()
   await stranger.page.context().close()
 })
+
+test('page: full width, kept after a reload', async ({ folio, page }) => {
+  await folio.newPage()
+  const article = page.locator('article')
+  const before = (await article.boundingBox())!.width
+  const toggle = async () => {
+    await page.getByRole('button', { name: "Plus d'options", exact: true }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Pleine largeur' }).click()
+  }
+  const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.ok())
+  await toggle()
+  await saved
+  await expect.poll(async () => (await article.boundingBox())!.width).toBeGreaterThan(before + 100)
+  await page.reload()
+  await folio.editor.waitFor()
+  expect((await article.boundingBox())!.width).toBeGreaterThan(before + 100)
+  await toggle()
+  await expect.poll(async () => (await article.boundingBox())!.width).toBe(before)
+})

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  type AnyPgColumn, bigint, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  type AnyPgColumn, bigint, boolean, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -52,6 +52,7 @@ export const pages = pgTable('pages', {
   title: text('title').notNull().default(''),
   icon: text('icon').notNull().default('file-text'),
   color: text('color').notNull().default('sky'),
+  fullWidth: boolean('full_width').notNull().default(false),
   ydoc: bytea('ydoc').notNull(),
   contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull(),
   contentText: text('content_text').notNull().default(''),

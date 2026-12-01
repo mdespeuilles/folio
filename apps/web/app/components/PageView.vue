@@ -90,13 +90,14 @@ onBeforeUnmount(() => {
   session.value?.release()
 })
 
-const setIcon = async (patch: { icon?: string, color?: string }) => {
+const setMeta = async (patch: { icon?: string, color?: string, fullWidth?: boolean }) => {
   await update(props.page.id, patch).catch(show)
   session.value?.provider.sendStateless('meta-changed')
 }
 const path = computed(() => ancestors(props.page.id))
 const moveOpen = ref(false)
 const menu = computed<DropdownMenuItem[][]>(() => [
+  [{ label: t('page.fullWidth'), icon: 'i-lucide-move-horizontal', type: 'checkbox', checked: props.page.fullWidth, onUpdateChecked: (fullWidth: boolean) => { setMeta({ fullWidth }) } }],
   [{ label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } }],
   [{ label: t('page.trash'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { trashPage(props.page.id) } }],
 ])
@@ -132,13 +133,13 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
       </UButton>
     </div>
     <div class="flex-1" @mousedown="onMarginDown">
-      <article class="mx-auto w-full max-w-[760px] px-5 pb-24 pt-14 sm:px-12">
+      <article class="mx-auto w-full px-5 pb-24 pt-14" :class="page.fullWidth ? 'sm:px-24' : 'max-w-[760px] sm:px-12'" :data-full-width="page.fullWidth">
         <UPopover v-if="!readonly" :content="{ align: 'start' }">
           <button type="button" class="mb-5 cursor-pointer rounded-[14px]" :aria-label="t('page.changeIcon')">
             <PageTile :icon="page.icon" :color="page.color" size="lg" />
           </button>
           <template #content>
-            <IconPicker :icon="page.icon" :color="page.color" @update="setIcon" />
+            <IconPicker :icon="page.icon" :color="page.color" @update="setMeta" />
           </template>
         </UPopover>
         <PageTile v-else :icon="page.icon" :color="page.color" size="lg" class="mb-5" />
