@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { canTurnInto, colorBlocks, deleteBlocks, duplicateBlocks, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
+import { type BlockRange, canTurnInto, colorBlocks, deleteBlocks, duplicateBlocks, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
 import { isNodeRangeSelection } from '@tiptap/extension-node-range'
 import type { Editor } from '@tiptap/vue-3'
 
 const props = defineProps<{ editor: Editor }>()
+const emit = defineEmits<{ move: [ranges: BlockRange[]] }>()
 const { t } = useI18n()
 const ranges = computed(() => (isNodeRangeSelection(props.editor.state.selection) ? selectedBlocks(props.editor) : []))
 const turnItems = computed(() => TURN_INTO.map(target => ({
@@ -32,6 +33,9 @@ const turnItems = computed(() => TURN_INTO.map(target => ({
     </UPopover>
     <button type="button" class="cursor-pointer rounded-lg px-2.5 py-1.5 hover:bg-white/10" @mousedown.prevent @click="duplicateBlocks(editor, ranges)">
       {{ t('editor.block.duplicate') }}
+    </button>
+    <button type="button" class="cursor-pointer rounded-lg px-2.5 py-1.5 hover:bg-white/10" @mousedown.prevent @click="emit('move', ranges)">
+      {{ t('editor.move.short') }}
     </button>
     <button type="button" class="flex cursor-pointer rounded-lg p-2 text-[#FF8A9A] hover:bg-white/10" :aria-label="t('editor.selection.delete')" @mousedown.prevent @click="deleteBlocks(editor, ranges)">
       <UIcon name="i-lucide-trash-2" class="size-4" />

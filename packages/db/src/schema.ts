@@ -105,3 +105,16 @@ export const files = pgTable('files', {
   unique('files_team_id_id_key').on(t.teamId, t.id),
   index('files_team_page_idx').on(t.teamId, t.pageId),
 ])
+
+/** Personal shortcuts: they disappear with the page, or when the person leaves the team. */
+export const favorites = pgTable('favorites', {
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull(),
+  pageId: uuid('page_id').notNull(),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.teamId, t.userId, t.pageId] }),
+  foreignKey({ name: 'favorites_member_fk', columns: [t.teamId, t.userId], foreignColumns: [teamMembers.teamId, teamMembers.userId] }).onDelete('cascade'),
+  foreignKey({ name: 'favorites_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
+  index('favorites_page_idx').on(t.teamId, t.pageId),
+])

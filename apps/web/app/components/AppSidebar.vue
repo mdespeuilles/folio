@@ -2,6 +2,8 @@
 const { t } = useI18n()
 const { slug, tree, create } = usePages()
 const { show } = useApiError()
+const route = useRoute()
+const { favorites } = useFavorites()
 const trashOpen = ref(false)
 const searchOpen = ref(false)
 const { importing, importFiles } = usePageImport()
@@ -33,6 +35,21 @@ async function newPage(parentId: string | null = null) {
       </span>
       {{ t('page.new') }}
     </button>
+    <template v-if="favorites.length">
+      <p id="favorites-heading" class="flex items-center gap-2 px-2.5 pb-1.5 pt-4 text-[13px] font-semibold">
+        <UIcon name="i-lucide-star" class="size-4 text-[#B37700]" />{{ t('favorites.title') }}
+      </p>
+      <ul aria-labelledby="favorites-heading" class="max-h-[30vh] shrink-0 overflow-y-auto">
+        <li v-for="page in favorites" :key="page.id">
+          <NuxtLink
+            :to="`/t/${slug}/p/${page.id}`" class="flex items-center gap-2 rounded-lg px-2.5 py-1.5" :class="route.params.page === page.id ? 'bg-accented font-semibold' : 'hover:bg-elevated'"
+            :aria-current="route.params.page === page.id ? 'page' : undefined"
+          >
+            <PageTile :icon="page.icon" :color="page.color" /><span class="truncate">{{ page.title || t('page.untitled') }}</span>
+          </NuxtLink>
+        </li>
+      </ul>
+    </template>
     <p id="pages-heading" class="flex items-center gap-2 px-2.5 pb-1.5 pt-4 text-[13px] font-semibold">
       {{ t('nav.pages') }}
     </p>

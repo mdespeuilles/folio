@@ -37,7 +37,9 @@
     "attachment_too_large": "The file is larger than 200 MB.",
     "outdated_client": "Folio has been updated: reload the page.",
     "import_unsupported": "Only Markdown files up to 5 MB can be imported.",
-    "export_failed": "The export failed. Try again."
+    "export_failed": "The export failed. Try again.",
+    "move_failed": "The move failed: the blocks are still on this page.",
+    "move_changed": "A block was edited while it was being moved: it also stayed on this page."
   },
   "auth": {
     "login": "Sign in",
@@ -459,6 +461,23 @@
       "toggleHeaderRow": "Header row",
       "toggleHeaderColumn": "Header column",
       "deleteTable": "Delete table"
+    },
+    "quote": {
+      "source": "Source of the quote",
+      "placeholder": "Optional source",
+      "add": "Add a source"
+    },
+    "fold": {
+      "fold": "Fold this section",
+      "unfold": "Unfold this section"
+    },
+    "move": {
+      "menu": "Move to…",
+      "short": "Move",
+      "title": "Move blocks",
+      "help": "They will be added at the end of the chosen page.",
+      "done": "Block moved to “{title}” | Blocks moved to “{title}”",
+      "open": "Open"
     }
   },
   "search": {
@@ -479,5 +498,10 @@
   "export": {
     "markdown": "Export as Markdown",
     "json": "Export as JSON"
+  },
+  "favorites": {
+    "title": "Favorites",
+    "add": "Add to favorites",
+    "remove": "Remove from favorites"
   }
 }

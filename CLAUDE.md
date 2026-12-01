@@ -209,7 +209,7 @@ Le reverse proxy (TLS) est géré hors du projet. Variables S3 : `S3_ENDPOINT`, 
 
 *Validation* : je l'utilise une journée pour de vraies notes sans perte de données.
 
-**Étape 2 — Reste des blocs** : médias, structure, mentions, export Markdown et JSON, import Markdown, recherche dans l'équipe (Ctrl K, plein texte).
+**Étape 2 — Reste des blocs** : médias, structure, mentions, export Markdown et JSON, import Markdown, recherche dans l'équipe (Ctrl K, plein texte). Compléments des maquettes : titres repliables, source de citation, déplacement de blocs vers une page, colonnes par glisser-déposer, favoris.
 
 **Étape 3 — Bases de données** : création, champs typés, vue tableau et vue liste, tri, filtre, relation vers une page, bloc « base dans la page ».
 

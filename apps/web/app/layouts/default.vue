@@ -2,12 +2,13 @@
 const { t } = useI18n()
 const route = useRoute()
 const { slug, refresh } = usePages()
+const { load: loadFavorites } = useFavorites()
 const open = ref(false)
 
-await callOnce(`pages:${slug.value}`, refresh, { mode: 'navigation' })
+await callOnce(`pages:${slug.value}`, () => Promise.all([refresh(), loadFavorites()]), { mode: 'navigation' })
 watch(slug, async (next, previous) => {
   if (!next || next === 'undefined' || next === previous) return
-  await Promise.all([refresh(), $fetch(`/api/t/${next}/activate`, { method: 'POST' })])
+  await Promise.all([refresh(), loadFavorites(), $fetch(`/api/t/${next}/activate`, { method: 'POST' })])
 })
 watch(() => route.fullPath, () => { open.value = false })
 

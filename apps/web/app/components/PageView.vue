@@ -5,6 +5,7 @@ const props = defineProps<{ page: PageItem, readonly: boolean }>()
 const { t } = useI18n()
 const { slug, ancestors, byId, update, setCover, refresh, restore } = usePages()
 const { trashPage } = usePageActions()
+const { isFavorite, toggle: toggleFavorite } = useFavorites()
 const { show } = useApiError()
 const config = useRuntimeConfig()
 
@@ -163,6 +164,10 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
       <span role="status" class="flex items-center gap-1.5 text-xs" :class="['offline', 'denied', 'outdated'].includes(status) ? 'text-error' : 'text-muted'" data-testid="sync-status" :data-status="status">
         <UIcon :name="STATUS_ICONS[status]" class="size-4" :class="{ 'animate-spin': status === 'connecting' }" />{{ t(`sync.${status}`) }}
       </span>
+      <UButton
+        v-if="!readonly" icon="i-lucide-star" :color="isFavorite(page.id) ? 'warning' : 'neutral'" variant="ghost" :aria-pressed="isFavorite(page.id)"
+        :aria-label="t(isFavorite(page.id) ? 'favorites.remove' : 'favorites.add')" :title="t(isFavorite(page.id) ? 'favorites.remove' : 'favorites.add')" :ui="{ leadingIcon: isFavorite(page.id) ? '[&_path]:fill-current' : '' }" @click="toggleFavorite(page.id)"
+      />
       <UDropdownMenu v-if="!readonly" :items="menu" :content="{ align: 'end' }">
         <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('page.options')" />
       </UDropdownMenu>

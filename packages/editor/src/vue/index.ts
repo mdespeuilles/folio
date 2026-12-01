@@ -1,4 +1,5 @@
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
+import { Blockquote } from '../extensions/blockquote.ts'
 import { Callout } from '../extensions/callout.ts'
 import { CodeBlock } from '../extensions/code.ts'
 import { Columns } from '../extensions/columns.ts'
@@ -13,6 +14,7 @@ import EmbedView from './EmbedView.vue'
 import EquationView from './EquationView.vue'
 import FileView from './FileView.vue'
 import ImageView from './ImageView.vue'
+import { quoteView } from './quote-view.ts'
 import MentionView from './MentionView.vue'
 import PageLinkView from './PageLinkView.vue'
 import TocView from './TocView.vue'
@@ -21,7 +23,8 @@ export { type ContextPage, createUploads, EDITOR_CONTEXT, type EditorContext, us
 export { SmartPaste } from '../extensions/paste.ts'
 
 /** Same schema as the server, with Vue views: pass to `schemaExtensions(vueNodeViews(…))`. */
-export const vueNodeViews = (labels: { resizeColumns: string }) => ({
+export const vueNodeViews = (labels: { resizeColumns: string, quoteSource: string, quotePlaceholder: string }) => ({
+  blockquote: Blockquote.extend({ addNodeView: () => quoteView({ source: labels.quoteSource, placeholder: labels.quotePlaceholder }) }),
   callout: Callout.extend({ addNodeView: () => VueNodeViewRenderer(CalloutView) }),
   codeBlock: CodeBlock.extend({ addNodeView: () => VueNodeViewRenderer(CodeBlockView) }),
   equation: Equation.extend({ addNodeView: () => VueNodeViewRenderer(EquationView) }),

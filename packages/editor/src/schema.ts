@@ -5,6 +5,7 @@ import { UniqueID } from '@tiptap/extension-unique-id'
 import type { Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { BlockColor, Highlight, TextColor } from './extensions/colors.ts'
+import { Blockquote } from './extensions/blockquote.ts'
 import { Callout } from './extensions/callout.ts'
 import { CodeBlock } from './extensions/code.ts'
 import { Column, Columns } from './extensions/columns.ts'
@@ -19,7 +20,7 @@ import { Table, TableCell, TableHeader, TableRow } from './extensions/table.ts'
  * To raise with every node, mark or content rule added or removed. A tab that runs an older schema deletes
  * what it does not know from the shared document: it must not connect (see the collab-token route).
  */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /** Every block node carries a stable unique id. */
 export const BLOCK_TYPES = [
@@ -34,6 +35,7 @@ export function schemaExtensions(override: Record<string, AnyExtension> = {}): A
     StarterKit.configure({
       undoRedo: false, // Yjs owns the history
       codeBlock: false,
+      blockquote: false,
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https', protocols: ['mailto', 'tel'], HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' } },
       dropcursor: { color: '#00B5FF', width: 3, class: 'folio-dropcursor' },
@@ -41,6 +43,7 @@ export function schemaExtensions(override: Record<string, AnyExtension> = {}): A
     TaskList,
     TaskItem.configure({ nested: true }),
     CodeBlock,
+    Blockquote,
     Details,
     DetailsSummary,
     DetailsContent,

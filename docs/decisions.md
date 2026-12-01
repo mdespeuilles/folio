@@ -81,3 +81,11 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 ### Import et export
 - L'export part du document ouvert (pas de retard d'enregistrement). Sans fichier joint : `.md` ou `.json`. Avec : un ZIP contenant le texte et `files/`.
 - L'import est converti dans le navigateur (qui a un DOM), puis vérifié par le serveur contre le schéma, avec de nouveaux ids et sans lien dangereux.
+
+### Compléments des maquettes
+- Titres repliables : état personnel, gardé dans le navigateur (`folio:folds:<page>`). Rien n'est écrit dans le document, donc replier ne change rien pour les autres. Le curseur n'entre jamais dans du texte caché : la section se déplie.
+- Source de citation : attribut du bloc, pas un nœud enfant (deux ajouts simultanés rendraient la citation invalide, et Yjs l'effacerait). En Markdown : dernier paragraphe de la citation, après « — ».
+- Déplacer un bloc : il est d'abord ajouté à l'autre page, et retiré d'ici seulement quand le serveur l'a reçu. En cas d'échec, ou s'il est modifié pendant ce temps, il reste. Ctrl Z ne le retire pas de l'autre page.
+- Dépôt à droite d'un bloc : crée une rangée de colonnes, ou une colonne de plus (5 au maximum). Une rangée réduite à une colonne redevient des blocs simples, par une modification locale uniquement.
+- Favoris : table `favorites`, personnelle et par équipe, avec clés composites vers le membre et la page.
+- Dépendance directe ajoutée : `@tiptap/extension-blockquote` (MIT, déjà incluse dans StarterKit).

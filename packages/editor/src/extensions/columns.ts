@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { lineStart } from './line-start.ts'
@@ -96,6 +97,19 @@ export const Columns = Node.create<{ resizeLabel: string }>({
     if (typeof document === 'undefined') return []
     return [new Plugin({
       key: gutters,
+      // A row left with one column goes back to plain blocks. Local changes only: every tab would otherwise write its own.
+      appendTransaction(transactions, _before, state) {
+        if (!transactions.some(tr => tr.docChanged) || transactions.some(tr => tr.getMeta('y-sync$'))) return null
+        const rows: { pos: number, size: number, column: PMNode }[] = []
+        state.doc.descendants((node, pos) => {
+          if (node.type.name === 'columns' && node.childCount === 1) rows.push({ pos, size: node.nodeSize, column: node.firstChild! })
+          return !node.isTextblock
+        })
+        if (!rows.length) return null
+        const { tr } = state
+        for (const { pos, size, column } of rows.reverse()) tr.replaceWith(pos, pos + size, column.content)
+        return tr
+      },
       props: {
         decorations(state) {
           const found: Decoration[] = []

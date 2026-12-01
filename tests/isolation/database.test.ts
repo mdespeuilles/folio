@@ -48,7 +48,7 @@ it('the application role cannot bypass RLS', async () => {
 })
 
 it('sees nothing without a scope', async () => {
-  for (const table of ['pages', 'files', 'teams', 'team_members']) {
+  for (const table of ['pages', 'files', 'favorites', 'teams', 'team_members']) {
     expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0)
   }
 })
@@ -64,6 +64,13 @@ it('RLS alone blocks reads and writes across teams', async () => {
 
 it('a page cannot have a parent in another team', async () => {
   await expect(scoped(a.team.id, `insert into pages (team_id, parent_id, ydoc, content_json) values ($1, $2, '', '{}')`, [a.team.id, page])).rejects.toThrow(/pages_parent_fk/)
+})
+
+it('a favorite cannot cross teams, nor belong to someone outside of the team', async () => {
+  const insert = (team: string, user: string, target: string) => scoped(team, 'insert into favorites (team_id, user_id, page_id) values ($1, $2, $3)', [team, user, target])
+  await expect(insert(a.team.id, a.user.id, page)).rejects.toThrow(/favorites_page_fk/)
+  await expect(insert(b.team.id, a.user.id, page)).rejects.toThrow(/favorites_member_fk/)
+  await expect(scoped(a.team.id, 'insert into favorites (team_id, user_id, page_id) values ($1, $2, $3)', [b.team.id, b.user.id, page])).rejects.toThrow(/row-level security/)
 })
 
 it('a cover cannot be a file of another team', async () => {

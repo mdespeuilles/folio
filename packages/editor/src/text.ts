@@ -19,6 +19,7 @@ export function jsonToText(doc: JSONContent): string {
     if (atom) lines.push(atom.map(key => node.attrs?.[key]).filter(Boolean).join(' '))
     else if (node.type && INLINE_PARENTS.has(node.type)) lines.push(inline(node))
     else node.content?.forEach(walk)
+    if (node.type === 'blockquote' && node.attrs?.source) lines.push(String(node.attrs.source))
   }
   walk(doc)
   return lines.filter(Boolean).join('\n')

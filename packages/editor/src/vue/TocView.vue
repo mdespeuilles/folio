@@ -2,6 +2,7 @@
 import { nodeViewProps, NodeViewWrapper } from '@tiptap/vue-3'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from '#imports'
+import { revealBlock } from '../folding.ts'
 
 const props = defineProps(nodeViewProps)
 const { t } = useI18n()
@@ -22,7 +23,10 @@ function refresh() {
 onMounted(() => { refresh(); props.editor.on('update', refresh) })
 onBeforeUnmount(() => props.editor.off('update', refresh))
 
-const goTo = (id: string) => props.editor.view.dom.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+const goTo = (id: string) => {
+  revealBlock(props.editor, id)
+  props.editor.view.dom.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 </script>
 
 <template>

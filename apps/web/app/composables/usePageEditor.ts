@@ -1,5 +1,5 @@
 import { createUploads, type EditorContext, SmartPaste, vueNodeViews } from '@folio/editor/vue'
-import { deleteBlocks, duplicateBlocks, schemaExtensions, selectedBlocks, YDOC_FIELD } from '@folio/editor'
+import { deleteBlocks, duplicateBlocks, Folding, schemaExtensions, selectedBlocks, YDOC_FIELD } from '@folio/editor'
 import { Extension } from '@tiptap/core'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { NodeRange, isNodeRangeSelection } from '@tiptap/extension-node-range'
@@ -9,6 +9,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/vue-3'
 import type * as Y from 'yjs'
 import { MentionMenu, type MentionMenuState } from '~/utils/mention-menu'
+import { SideDrop } from '~/utils/side-drop'
 import { SlashMenu, type SlashMenuState } from '~/utils/slash-menu'
 
 /** Multi-block selection: Shift+arrows at the edge of a block, Ctrl+A twice, Esc to leave. */
@@ -56,7 +57,7 @@ const BlockSelection = NodeRange.extend({
   },
 }).configure({ key: 'Mod' })
 
-export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, mentions: MentionMenuState, onEscapeTop: () => void }) {
+export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, mentions: MentionMenuState, onEscapeTop: () => void, onMoveBlocks: () => void }) {
   const { t } = useI18n()
   const { show } = useApiError()
   const uploads = createUploads()
@@ -152,12 +153,29 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     }
   }
 
+  const foldsKey = `folio:folds:${options.pageId}`
+  function readFolds(): string[] {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(foldsKey) ?? '[]')
+      return Array.isArray(value) ? value.filter(id => typeof id === 'string') : []
+    }
+    catch { return [] }
+  }
+  function writeFolds(folded: string[]) {
+    try {
+      if (folded.length) localStorage.setItem(foldsKey, JSON.stringify(folded))
+      else localStorage.removeItem(foldsKey)
+    }
+    catch { /* storage unavailable: folds last as long as the page */ }
+  }
+
   const droppedFiles = (data: DataTransfer | null) => [...data?.files ?? []]
 
   const HostBehaviour = Extension.create({
     name: 'hostBehaviour',
     addKeyboardShortcuts: () => ({
-      ArrowUp: ({ editor: e }) => {
+      'Mod-Shift-p': () => { options.onMoveBlocks(); return true },
+      'ArrowUp': ({ editor: e }) => {
         const { $from, empty } = e.state.selection
         if (!empty || $from.depth > 1 || $from.index(0) > 0 || !e.view.endOfTextblock('up')) return false
         options.onEscapeTop()
@@ -197,9 +215,14 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     editable: options.editable,
     editorProps: { attributes: { 'class': 'folio-doc', 'role': 'textbox', 'aria-multiline': 'true', 'aria-label': t('editor.label') } },
     extensions: [
-      ...schemaExtensions(vueNodeViews({ resizeColumns: t('editor.columns.resize') })),
+      ...schemaExtensions(vueNodeViews({ resizeColumns: t('editor.columns.resize'), quoteSource: t('editor.quote.source'), quotePlaceholder: t('editor.quote.placeholder') })),
       Collaboration.configure({ document: options.doc, field: YDOC_FIELD }),
       SmartPaste,
+      SideDrop,
+      Folding.configure({
+        initial: readFolds(), labels: { fold: t('editor.fold.fold'), unfold: t('editor.fold.unfold') },
+        onChange: folded => writeFolds(folded),
+      }),
       HostBehaviour,
       BlockSelection,
       SlashMenu.configure({ state: options.slash, host: { createSubpage } }),

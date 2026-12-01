@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { filterBlocks, localIsoDate } from '@folio/editor'
+import { type BlockRange, filterBlocks, localIsoDate, revealBlock, selectedBlocks } from '@folio/editor'
 import { EDITOR_CONTEXT } from '@folio/editor/vue'
 import { Selection } from '@tiptap/pm/state'
 import { EditorContent } from '@tiptap/vue-3'
@@ -45,7 +45,8 @@ const mentions = reactive<MentionMenuState>({
   },
 }) as MentionMenuState
 
-const { editor, context, importPastedImages } = usePageEditor({ ...props, slash, mentions, onEscapeTop: () => emit('escapeTop') })
+const moving = ref<BlockRange[] | null>(null)
+const { editor, context, importPastedImages } = usePageEditor({ ...props, slash, mentions, onEscapeTop: () => emit('escapeTop'), onMoveBlocks: () => { moving.value = selectedBlocks(editor) } })
 provide(EDITOR_CONTEXT, context)
 
 const imported = useImportedPages()
@@ -59,6 +60,7 @@ watch(() => props.editable, value => editor.setEditable(value))
 function scrollToBlock() {
   const id = route.hash.slice(1)
   if (!/^[0-9a-f-]{36}$/.test(id)) return
+  revealBlock(editor, id)
   const element = editor.view.dom.querySelector<HTMLElement>(`[data-id="${id}"]`)
   if (!element) return
   element.scrollIntoView({ block: 'center' })
@@ -67,7 +69,12 @@ function scrollToBlock() {
 }
 onMounted(() => setTimeout(scrollToBlock, 100))
 watch(() => route.hash, scrollToBlock)
-onBeforeUnmount(() => editor.destroy())
+const active = useActiveEditor()
+onMounted(() => { active.value = { editor, pageId: props.pageId } })
+onBeforeUnmount(() => {
+  if (active.value?.editor === editor) active.value = null
+  editor.destroy()
+})
 
 defineExpose({
   editor,
@@ -87,9 +94,10 @@ defineExpose({
   <div>
     <EditorContent :editor="editor" />
     <template v-if="editable">
-      <EditorBlockHandle :editor="editor" />
+      <EditorBlockHandle :editor="editor" @move="ranges => moving = ranges" />
       <EditorFormatBar :editor="editor" />
-      <EditorSelectionBar :editor="editor" />
+      <EditorSelectionBar :editor="editor" @move="ranges => moving = ranges" />
+      <EditorMoveBlocksModal v-model="moving" :editor="editor" :page-id="pageId" />
       <EditorTableMenu :editor="editor" />
       <EditorMentionMenu :state="mentions" @hover="index => mentions.index = index" />
       <EditorSlashMenu :state="slash" @hover="index => slash.index = index" />

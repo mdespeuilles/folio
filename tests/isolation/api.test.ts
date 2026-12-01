@@ -36,6 +36,9 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
   'members/index.get.ts': { method: 'GET', path: () => '/members' },
+  'favorites/index.get.ts': { method: 'GET', path: () => '/favorites' },
+  'favorites/[id]/index.put.ts': { method: 'PUT', path: () => `/favorites/${page}` },
+  'favorites/[id]/index.delete.ts': { method: 'DELETE', path: () => `/favorites/${page}` },
   'search.get.ts': { method: 'GET', path: () => '/search?q=secret' },
   'unfurl.post.ts': { method: 'POST', path: () => '/unfurl', body: () => ({ url: 'https://example.com' }) },
   'trash/index.get.ts': { method: 'GET', path: () => '/trash' },
@@ -45,7 +48,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {
@@ -108,7 +111,7 @@ describe('isolation between teams', () => {
   })
 
   it('an outdated tab gets no collab token', async () => {
-    for (const body of [undefined, {}, { schemaVersion: 1 }, { schemaVersion: '2' }]) {
+    for (const body of [undefined, {}, { schemaVersion: 1 }, { schemaVersion: '3' }]) {
       const { status, data } = await b.request('POST', b.api(`/pages/${page}/collab-token`), body)
       expect([status, data.data.code]).toEqual([409, 'outdated_client'])
     }
@@ -182,6 +185,24 @@ describe('isolation between teams', () => {
     expect(put.status).toBe(403)
     expect((await b.request('POST', b.api(`/files/${data.id}/confirm`))).status).toBe(409)
     expect((await b.request('GET', b.api(`/files/${data.id}`))).status).toBe(404)
+  })
+})
+
+describe('favorites', () => {
+  it('lists live pages, oldest star first, and follows the page', async () => {
+    const ids: string[] = []
+    for (const title of ['un', 'deux']) ids.push((await a.request('POST', a.api('/pages'), { title })).data.id)
+    const list = async () => (await a.request('GET', a.api('/favorites'))).data
+    expect(await list()).toEqual([])
+    for (const id of [ids[1], ids[0], ids[1]]) expect((await a.request('PUT', a.api(`/favorites/${id}`))).status).toBe(200)
+    expect(await list()).toEqual([ids[1], ids[0]])
+    expect((await b.request('GET', b.api('/favorites'))).data).toEqual([])
+    await a.request('DELETE', a.api(`/pages/${ids[1]}`))
+    expect(await list()).toEqual([ids[0]])
+    expect((await a.request('PUT', a.api(`/favorites/${ids[1]}`))).status).toBe(404)
+    await a.request('DELETE', a.api(`/favorites/${ids[0]}`))
+    expect(await list()).toEqual([])
+    expect((await a.request('DELETE', a.api(`/trash/${ids[1]}`))).status).toBe(200)
   })
 })
 

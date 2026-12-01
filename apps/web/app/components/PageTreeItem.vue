@@ -11,6 +11,9 @@ const { slug, update, move, isInside } = usePages()
 const { show } = useApiError()
 const { trashPage } = usePageActions()
 const { dragging, target } = usePageDrag()
+const { isFavorite, toggle: toggleFavorite } = useFavorites()
+const activeEditor = import.meta.client ? useActiveEditor() : shallowRef(null)
+const { moveBlocks } = useBlockTransfer()
 
 const active = computed(() => route.params.page === props.node.id)
 const expanded = useState(`expanded:${props.node.id}`, () => false)
@@ -45,6 +48,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
     { label: t('page.newChild'), icon: 'i-lucide-plus', onSelect: createChild },
     { label: t('page.rename'), icon: 'i-lucide-pencil', onSelect: () => setTimeout(startRename, 50) },
     { label: t('page.changeIcon'), icon: 'i-lucide-palette', onSelect: () => setTimeout(() => { pickerOpen.value = true }, 50) },
+    { label: t(isFavorite(props.node.id) ? 'favorites.remove' : 'favorites.add'), icon: 'i-lucide-star', onSelect: () => { toggleFavorite(props.node.id) } },
     { label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } },
   ],
   [{ label: t('page.trash'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { trashPage(props.node.id) } }],
@@ -59,7 +63,18 @@ function onDragStart(event: DragEvent) {
   event.dataTransfer!.effectAllowed = 'move'
   event.dataTransfer!.setData('text/plain', label.value)
 }
+/** A block of the open page, dragged here to be moved into this one. */
+const draggedEditor = () => {
+  const open = activeEditor.value
+  return open && draggedBlocks(open.editor).length && open.pageId !== props.node.id ? open.editor : null
+}
 function onDragOver(event: DragEvent) {
+  if (draggedEditor()) {
+    event.preventDefault()
+    event.dataTransfer!.dropEffect = 'move'
+    target.value = { id: props.node.id, zone: 'inside' }
+    return
+  }
   if (!dragging.value || isInside(props.node.id, dragging.value)) return
   event.preventDefault()
   let next: DropZone = dropZone(event, row.value!)
@@ -80,6 +95,15 @@ function onDragEnd() {
   target.value = null
 }
 async function onDrop(event: DragEvent) {
+  const editor = draggedEditor()
+  if (editor) {
+    event.preventDefault()
+    const blocks = draggedBlocks(editor)
+    editor.view.dragging = null
+    onDragEnd()
+    await moveBlocks(editor, blocks, props.node.id)
+    return
+  }
   const id = dragging.value
   const at = zone.value
   onDragEnd()

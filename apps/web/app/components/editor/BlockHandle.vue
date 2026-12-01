@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { addColumn, canTurnInto, colorBlocks, columnAt, type ColorToken, deleteBlocks, duplicateBlocks, MAX_COLUMNS, removeColumn, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
+import { addColumn, type BlockRange, canTurnInto, colorBlocks, columnAt, type ColorToken, deleteBlocks, duplicateBlocks, MAX_COLUMNS, quoteAt, removeColumn, selectedBlocks, TURN_INTO, turnInto } from '@folio/editor'
 import { DragHandle } from '@tiptap/extension-drag-handle-vue-3'
 import { isNodeRangeSelection } from '@tiptap/extension-node-range'
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
@@ -7,6 +7,7 @@ import type { Editor } from '@tiptap/vue-3'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ editor: Editor }>()
+const emit = defineEmits<{ move: [ranges: BlockRange[]] }>()
 const { t } = useI18n()
 const toast = useToast()
 const node = shallowRef<PMNode | null>(null)
@@ -85,6 +86,7 @@ const items = computed<DropdownMenuItem[][]>(() => {
   if (!open.value) return []
   const convertible = canTurnInto(props.editor, ranges())
   const colorable = ranges().some(({ from }) => 'blockColor' in (props.editor.state.doc.nodeAt(from)?.attrs ?? {}))
+  const quote = pos.value >= 0 ? quoteAt(props.editor, pos.value) : null
   const column = pos.value >= 0 ? columnAt(props.editor, pos.value) : null
   return [
     [
@@ -95,6 +97,8 @@ const items = computed<DropdownMenuItem[][]>(() => {
       ...(colorable ? [{ label: t('editor.block.color'), icon: 'i-lucide-palette', children: [[{ label: t('editor.block.color'), slot: 'colors' as const, onSelect: (event: Event) => event.preventDefault() }]] }] : []),
       { label: t('editor.block.duplicate'), icon: 'i-lucide-copy', kbds: ['meta', 'd'], onSelect: () => duplicateBlocks(props.editor, ranges()) },
       { label: t('editor.block.copyLink'), icon: 'i-lucide-link', onSelect: copyLink },
+      { label: t('editor.move.menu'), icon: 'i-lucide-arrow-right', kbds: ['meta', 'shift', 'p'], onSelect: () => { const moved = ranges(); setTimeout(() => emit('move', moved), 50) } },
+      ...(quote && !quote.node.attrs.source ? [{ label: t('editor.quote.add'), icon: 'i-lucide-quote', onSelect: () => editSource(quote.pos) }] : []),
     ],
     ...(column ? [[
       { label: t('editor.columns.add'), icon: 'i-lucide-between-horizontal-start', disabled: column.row.childCount >= MAX_COLUMNS, onSelect: () => addColumn(props.editor, pos.value) },
@@ -103,10 +107,14 @@ const items = computed<DropdownMenuItem[][]>(() => {
     [{ label: t('editor.block.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => deleteBlocks(props.editor, ranges()) }],
   ]
 })
+let sourceOf = -1
+const editSource = (at: number) => { sourceOf = at }
 /** The next key, such as undo, must reach the text. */
 const backToText = (event: Event) => {
   event.preventDefault()
-  props.editor.view.focus()
+  if (sourceOf < 0) { props.editor.view.focus(); return }
+  ;(props.editor.view.nodeDOM(sourceOf) as HTMLElement | null)?.dispatchEvent(new CustomEvent('folio-edit-source'))
+  sourceOf = -1
 }
 const setColor = (kind: 'blockColor' | 'blockBackground', color: ColorToken | null) => {
   colorBlocks(props.editor, ranges(), kind, color)

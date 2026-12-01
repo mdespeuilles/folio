@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
-import { contentFromJson, embedTarget, folioSchema, FULL_RECT, jsonToMarkdown, importedContent, jsonToText, looksLikeMarkdown, markdownToJson, moveCrop, parseCrop, parseImageWidth, readMarkdownFile, referencedFiles, resizeCrop, stripMathDelimiters } from '../src/index.ts'
+import * as Y from 'yjs'
+import { appendBlocks, contentFromJson, deriveContent, embedTarget, folioSchema, FULL_RECT, headingSections, importedContent, jsonToMarkdown, jsonToText, looksLikeMarkdown, markdownToJson, moveCrop, parseCrop, parseImageWidth, readMarkdownFile, referencedFiles, resizeCrop, stripMathDelimiters } from '../src/index.ts'
 
 const roundTrip = (md: string) => jsonToMarkdown(markdownToJson(md)).trim()
 const types = (doc: JSONContent) => (doc.content ?? []).map(n => n.type)
@@ -13,6 +14,7 @@ describe('markdown round trip', () => {
     'paragraph with marks': 'Du **gras**, *italique*, ++souligné++, ~~barré~~, `code`, ==surligné== et [lien](https://example.com).',
     'headings': '# Un\n\n## Deux\n\n### Trois',
     'blockquote': '> Le bon outil\n>\n> sur deux paragraphes',
+    'quote with a source': '> Le bon outil\n>\n> — Un sage',
     'bullet list': '- un\n- deux\n  - deux a\n  - deux b\n- trois',
     'ordered list': '1. un\n2. deux\n3. trois',
     'task list': '- [x] fait\n- [ ] à faire',
@@ -150,5 +152,42 @@ describe('import', () => {
   })
   it('lists the stored files', () => {
     expect(referencedFiles(markdownToJson(`${cases.attachment}\n\n${cases.image}`))).toEqual(['0b5f1c7e-0000-4000-8000-000000000000'])
+  })
+})
+
+describe('quote source', () => {
+  it('is an attribute, found by the search', () => {
+    const doc = markdownToJson('> Bien dit\n>\n> — Un sage')
+    expect(doc.content![0]).toMatchObject({ type: 'blockquote', attrs: { source: 'Un sage' }, content: [{ type: 'paragraph' }] })
+    expect(jsonToText(doc)).toBe('Bien dit\nUn sage')
+  })
+  it('never takes the only paragraph of a quote', () => {
+    expect(markdownToJson('> — Seul').content![0]!.content).toHaveLength(1)
+  })
+})
+
+describe('folding', () => {
+  it('a section goes up to the next heading of the same level or above', () => {
+    const doc = folioSchema().nodeFromJSON(importedContent(markdownToJson('# A\n\na\n\n## B\n\nb\n\n## C\n\nc\n\n# D\n\n# E\n\ne')))
+    const held = headingSections(doc).map(section => doc.textBetween(section.from, section.to, ' '))
+    expect(held).toEqual(['a B b C c', 'b', 'c', 'e'])
+  })
+})
+
+describe('moving blocks to another document', () => {
+  it('appends them before the empty line, with marks, ids and nesting', () => {
+    const target = new Y.Doc()
+    Y.applyUpdate(target, contentFromJson(markdownToJson('début')).ydoc)
+    const last = new Y.XmlElement('paragraph')
+    target.getXmlFragment('default').insert(1, [last])
+    const moved = folioSchema().nodeFromJSON(importedContent(markdownToJson('un **mot**\n\n- a\n  - b\n\n| x | y |\n| --- | --- |\n| 1 | 2 |')))
+    const blocks: typeof moved[] = []
+    moved.forEach(node => blocks.push(node))
+    appendBlocks(target, blocks)
+    const json = deriveContent(target).contentJson as JSONContent
+    expect(types(json)).toEqual(['paragraph', 'paragraph', 'bulletList', 'table', 'paragraph'])
+    expect(jsonToMarkdown({ ...json, content: json.content!.slice(1, 4) })).toContain('un **mot**\n\n- a\n  - b')
+    expect(json.content![1]!.attrs!.id).toBe(blocks[0]!.attrs.id)
+    folioSchema().nodeFromJSON(json).check()
   })
 })

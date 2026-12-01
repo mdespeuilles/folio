@@ -37,7 +37,9 @@
     "attachment_too_large": "Le fichier dépasse 200 Mo.",
     "outdated_client": "Folio a été mis à jour : rechargez la page.",
     "import_unsupported": "Seuls les fichiers Markdown de 5 Mo au maximum peuvent être importés.",
-    "export_failed": "L'export a échoué. Réessayez."
+    "export_failed": "L'export a échoué. Réessayez.",
+    "move_failed": "Le déplacement a échoué : les blocs sont restés dans cette page.",
+    "move_changed": "Un bloc a été modifié pendant son déplacement : il est aussi resté dans cette page."
   },
   "auth": {
     "login": "Se connecter",
@@ -459,6 +461,23 @@
       "toggleHeaderRow": "Ligne d'en-tête",
       "toggleHeaderColumn": "Colonne d'en-tête",
       "deleteTable": "Supprimer le tableau"
+    },
+    "quote": {
+      "source": "Source de la citation",
+      "placeholder": "Source facultative",
+      "add": "Ajouter une source"
+    },
+    "fold": {
+      "fold": "Replier cette section",
+      "unfold": "Déplier cette section"
+    },
+    "move": {
+      "menu": "Déplacer vers…",
+      "short": "Déplacer",
+      "title": "Déplacer les blocs",
+      "help": "Ils seront ajoutés à la fin de la page choisie.",
+      "done": "Bloc déplacé vers « {title} » | Blocs déplacés vers « {title} »",
+      "open": "Ouvrir"
     }
   },
   "search": {
@@ -479,5 +498,10 @@
   "export": {
     "markdown": "Exporter en Markdown",
     "json": "Exporter en JSON"
+  },
+  "favorites": {
+    "title": "Favoris",
+    "add": "Ajouter aux favoris",
+    "remove": "Retirer des favoris"
   }
 }

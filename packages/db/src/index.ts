@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { accounts } from './accounts.ts'
 import { createPool, scoped } from './client.ts'
+import { favoritesRepo } from './repos/favorites.ts'
 import { filesRepo } from './repos/files.ts'
 import { membersRepo } from './repos/members.ts'
 import { pagesRepo } from './repos/pages.ts'
@@ -21,7 +22,7 @@ export function createDatabase(url: string, options: { max?: number } = {}) {
   return {
     accounts: accounts(db),
     withTeam: <T>(teamId: string, fn: (team: TeamScope) => Promise<T>): Promise<T> =>
-      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId) })),
+      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId) })),
     /** Refuses to run with a role that would silently disable row level security. */
     async assertRestrictedRole() {
       const { rows } = await db.execute<{ unsafe: boolean }>(sql`
@@ -41,5 +42,6 @@ export interface TeamScope {
   pages: ReturnType<typeof pagesRepo>
   files: ReturnType<typeof filesRepo>
   members: ReturnType<typeof membersRepo>
+  favorites: ReturnType<typeof favoritesRepo>
 }
 export type Database = ReturnType<typeof createDatabase>

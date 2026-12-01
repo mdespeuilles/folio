@@ -49,20 +49,25 @@ export function duplicateBlocks(editor: Editor, ranges: BlockRange[]) {
   editor.view.focus()
 }
 
-export function deleteBlocks(editor: Editor, ranges: BlockRange[]) {
-  if (!ranges.length) return
-  undoBoundary(editor)
+/** What to delete so that nothing empty is left behind: removing every item of a list, or every block of a column, removes it too. */
+function removalRange(doc: PMNode, ranges: BlockRange[]): BlockRange {
   let { from, to } = span(ranges)
-  const { doc, tr, schema } = editor.state
-  // Removing every item of a list removes the list itself.
   for (let $from = doc.resolve(from); $from.depth > 0 && from === $from.start() && to === $from.end(); $from = doc.resolve(from)) {
     from = $from.before()
     to = from + $from.parent.nodeSize
   }
+  return { from, to }
+}
+
+export function deleteBlocks(editor: Editor, ranges: BlockRange[]) {
+  if (!ranges.length) return
+  undoBoundary(editor)
+  const { doc, tr, schema } = editor.state
+  const { from, to } = removalRange(doc, ranges)
   if (from === 0 && to === doc.content.size) tr.replaceWith(from, to, schema.nodes.paragraph!.create())
   else tr.delete(from, to)
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(from, tr.doc.content.size)), -1))
-  editor.view.dispatch(tr.scrollIntoView())
+  editor.view.dispatch(tr.setMeta('hideDragHandle', true).scrollIntoView())
   editor.view.focus()
 }
 
@@ -123,6 +128,83 @@ export function removeColumn(editor: Editor, pos: number) {
   editor.view.focus()
 }
 
+const LISTS: Record<string, string> = { listItem: 'bulletList', taskItem: 'taskList' }
+
+/** Nodes of a selection as blocks that can stand anywhere: list items come with a list around them. */
+export function blocksOf(editor: Editor, ranges: BlockRange[]): PMNode[] {
+  const { doc, schema } = editor.state
+  const out: PMNode[] = []
+  for (const { from, to } of ranges) {
+    const $from = doc.resolve(from)
+    const nodes: PMNode[] = []
+    doc.slice(from, to).content.forEach(node => nodes.push(node))
+    const isItem = nodes.length > 0 && nodes.every(node => node.type.name in LISTS)
+    if (!isItem) { out.push(...nodes); continue }
+    const type = $from.parent.type.name === 'orderedList' ? 'orderedList' : LISTS[nodes[0]!.type.name]!
+    const last = out.at(-1)
+    if (last?.type.name === type && last.attrs.id === null) out[out.length - 1] = last.copy(last.content.append(Fragment.fromArray(nodes)))
+    else out.push(schema.nodes[type]!.create(null, nodes))
+  }
+  return out
+}
+
+/** Where a block dropped on the right of another one goes: into a new row of columns, or a new column of the row. */
+export interface SideTarget { pos: number, kind: 'block' | 'column' }
+
+export function canDropBeside(editor: Editor, ranges: BlockRange[], target: SideTarget): boolean {
+  if (!ranges.length) return false
+  const { doc } = editor.state
+  const node = doc.nodeAt(target.pos)
+  if (!node || blocksOf(editor, ranges).some(block => block.type.name === 'columns')) return false
+  const { from, to } = span(ranges)
+  if (from < target.pos + node.nodeSize && to > target.pos && target.kind === 'block') return false
+  if (target.kind === 'block') return node.type.name !== 'columns' && doc.resolve(target.pos).depth === 0
+  const row = doc.resolve(target.pos).parent
+  const removed = removalRange(doc, ranges)
+  const $removed = doc.resolve(removed.from)
+  const leaves = $removed.parent === row
+  // Alone in its column, a block moved beside itself changes nothing.
+  if (removed.from <= target.pos && removed.to >= target.pos + node.nodeSize) return false
+  return node.type.name === 'column' && row.childCount - (leaves ? 1 : 0) < MAX_COLUMNS
+}
+
+export function dropBeside(editor: Editor, ranges: BlockRange[], target: SideTarget): boolean {
+  if (!canDropBeside(editor, ranges, target)) return false
+  undoBoundary(editor)
+  const { tr, doc, schema } = editor.state
+  const column = schema.nodes.column!
+  const moved = column.create(null, blocksOf(editor, ranges))
+  const { from, to } = removalRange(doc, ranges)
+  tr.delete(from, to)
+  const at = tr.mapping.map(target.pos)
+  const node = tr.doc.nodeAt(at)
+  if (!node) return false
+  let start: number
+  if (target.kind === 'column') {
+    start = at + node.nodeSize
+    tr.insert(start, moved)
+  }
+  else {
+    tr.replaceWith(at, at + node.nodeSize, schema.nodes.columns!.create(null, [column.create(null, node), moved]))
+    start = at + 1 + node.nodeSize + 2
+  }
+  tr.setSelection(TextSelection.near(tr.doc.resolve(start + 2)))
+  // The drag handle would otherwise stay hidden on the block that took this place.
+  editor.view.dispatch(tr.setMeta('uiEvent', 'drop').setMeta('hideDragHandle', true).scrollIntoView())
+  editor.view.focus()
+  return true
+}
+
+/** The quote that contains a position, or starts there. */
+export function quoteAt(editor: Editor, pos: number): { pos: number, node: PMNode } | null {
+  const { doc } = editor.state
+  const own = doc.nodeAt(pos)
+  if (own?.type.name === 'blockquote') return { pos, node: own }
+  const $pos = doc.resolve(pos)
+  for (let depth = $pos.depth; depth > 0; depth--) if ($pos.node(depth).type.name === 'blockquote') return { pos: $pos.before(depth), node: $pos.node(depth) }
+  return null
+}
+
 export const TURN_INTO = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulletList', 'orderedList', 'taskList', 'details', 'blockquote', 'callout', 'codeBlock'] as const
 export type TurnIntoTarget = (typeof TURN_INTO)[number]
 const CONVERTIBLE = new Set(['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'details', 'callout', 'codeBlock'])
@@ -144,6 +226,8 @@ function flatten(node: PMNode): PMNode[] {
   const out: PMNode[] = []
   node.forEach(child => out.push(...flatten(child)))
   const { blockColor, blockBackground } = node.attrs
+  // The source of a quote becomes an ordinary line.
+  if (node.type.name === 'blockquote' && node.attrs.source) out.push(paragraph!.create(null, node.type.schema.text(`— ${node.attrs.source}`)))
   if (node.type.name !== 'callout' || !(blockColor || blockBackground) || out[0]?.type !== paragraph) return out
   const [first, ...rest] = out
   return [paragraph!.create({ ...first!.attrs, blockColor: first!.attrs.blockColor ?? blockColor, blockBackground: first!.attrs.blockBackground ?? blockBackground }, first!.content), ...rest]
