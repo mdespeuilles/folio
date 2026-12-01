@@ -130,7 +130,9 @@ Rôles (point de départ) : `owner` gère l'équipe et la facturation éventuell
 ## MCP
 
 - Endpoint `/mcp` dans `apps/web`, transport HTTP streamable.
-- Authentification : `Authorization: Bearer <token>` (table `api_tokens`). Le token fixe l'équipe : tous les outils sont limités à cette équipe.
+- Authentification : `Authorization: Bearer <token>`. Le token fixe l'équipe : tous les outils sont limités à cette équipe. Il vient :
+  - d'un jeton créé à la main (table `api_tokens`), par `owner` ou `admin` ;
+  - ou d'une connexion OAuth (tables `oauth_grants` et `oauth_tokens`), par tout membre pour son propre compte.
 - Outils :
   - `search_pages` ;
   - `get_page` (en Markdown, avec les ids de blocs) ;
@@ -197,6 +199,8 @@ Services de `docker/compose.yml` :
 Le reverse proxy (TLS) est géré hors du projet. Variables S3 : `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE`.
 
 ## Feuille de route
+
+État actuel et prochaine tâche : `docs/avancement.md`, à tenir à jour.
 
 **Étape 1 — Socle et éditeur**
 - Monorepo, Docker compose (web, collab, db, s3), auth, i18n FR/EN, thème.

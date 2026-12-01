@@ -1,6 +1,6 @@
 # Folio
 
-Cahier des charges et règles : [CLAUDE.md](CLAUDE.md). Décisions : [docs/decisions.md](docs/decisions.md).
+Cahier des charges et règles : [CLAUDE.md](CLAUDE.md). Décisions : [docs/decisions.md](docs/decisions.md). Avancement : [docs/avancement.md](docs/avancement.md).
 
 ## Développement
 
