@@ -18,6 +18,9 @@ export async function requireTeam(event: H3Event): Promise<TeamContext> {
   return { userId, team }
 }
 
+/** Public links, members and tokens belong to the owner and the admins. */
+export const canManageShares = (role: TeamContext['team']['role']) => role === 'owner' || role === 'admin'
+
 /** Every business route goes through here: membership check, team-scoped data access, 404 for anything foreign. */
 export const defineTeamHandler = <T>(handler: (event: H3Event, ctx: TeamContext & {
   withTeam: <R>(fn: (scope: TeamScope) => Promise<R>) => Promise<R>

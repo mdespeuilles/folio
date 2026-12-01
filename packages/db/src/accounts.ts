@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { and, asc, eq } from 'drizzle-orm'
 import { type Db, scoped } from './client.ts'
 import { ConflictError } from './errors.ts'
+import { hashPassword, verifyPasswordHash } from './password.ts'
 import { teamMembers, teams, users, type TeamRole } from './schema.ts'
 
 export type User = Pick<typeof users.$inferSelect, 'id' | 'email' | 'name' | 'locale'>
@@ -20,8 +21,6 @@ const isUniqueViolation = (error: unknown): boolean => {
   const e = error as { code?: string, cause?: { code?: string } }
   return e?.code === '23505' || e?.cause?.code === '23505'
 }
-// Loaded on demand: the collab server shares this package but never hashes passwords.
-const argon2 = () => import('argon2').then(m => m.default)
 let dummyHash: Promise<string> | undefined
 
 /** Accounts and memberships: the only queries that legitimately span teams, always for one user. */
@@ -42,7 +41,7 @@ export function accounts(db: Db) {
 
     /** Creates the account and its personal team in one transaction. */
     async register(input: { email: string, name: string, password: string, locale: string, teamName: string }): Promise<{ user: User, team: Membership }> {
-      const passwordHash = await (await argon2()).hash(input.password)
+      const passwordHash = await hashPassword(input.password)
       const userId = randomUUID()
       const teamId = randomUUID()
       try {
@@ -64,8 +63,8 @@ export function accounts(db: Db) {
     async verifyPassword(email: string, password: string): Promise<User | null> {
       const [row] = await db.select({ ...userFields, passwordHash: users.passwordHash }).from(users).where(eq(users.email, email.toLowerCase()))
       // Always verify a hash, so response time does not reveal whether the account exists.
-      const hash = row?.passwordHash ?? await (dummyHash ??= argon2().then(a => a.hash(randomBytes(16))))
-      const ok = await (await argon2()).verify(hash, password)
+      const hash = row?.passwordHash ?? await (dummyHash ??= hashPassword(randomBytes(16).toString('hex')))
+      const ok = await verifyPasswordHash(hash, password)
       if (!row || !ok) return null
       const { passwordHash: _, ...user } = row
       return user

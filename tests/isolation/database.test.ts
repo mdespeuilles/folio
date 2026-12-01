@@ -48,7 +48,7 @@ it('the application role cannot bypass RLS', async () => {
 })
 
 it('sees nothing without a scope', async () => {
-  for (const table of ['pages', 'files', 'favorites', 'databases', 'database_rows', 'teams', 'team_members']) {
+  for (const table of ['pages', 'files', 'favorites', 'databases', 'database_rows', 'shares', 'teams', 'team_members']) {
     expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0)
   }
 })
@@ -81,6 +81,36 @@ it('a database stays in the team of its page, a row in the team of its database'
   }
   expect(await database.withTeam(a.team.id, t => t.databases.list())).toEqual([])
   await database.withTeam(b.team.id, t => t.databases.remove(id))
+})
+
+it('a link only opens itself: no list, no write, no other team', async () => {
+  const share = await database.withTeam(b.team.id, t => t.shares.save(page, b.user.id, {}))
+  await expect(scoped(a.team.id, `insert into shares (team_id, page_id, slug) values ($1, $2, 'x')`, [a.team.id, page])).rejects.toThrow(/shares_page_fk/)
+  const asVisitor = async (slug: string, query: string) => {
+    await client.query('begin')
+    try {
+      await client.query(`select set_config('app.team_id', '', true), set_config('app.share_slug', $1, true)`, [slug])
+      return await client.query(query)
+    }
+    finally { await client.query('rollback') }
+  }
+  expect((await asVisitor(share.slug, 'select slug from shares')).rows).toEqual([{ slug: share.slug }])
+  for (const slug of ['', '%', 'x']) expect((await asVisitor(slug, 'select 1 from shares')).rowCount).toBe(0)
+  expect((await asVisitor(share.slug, 'update shares set enabled = false')).rowCount).toBe(0)
+  expect((await asVisitor(share.slug, 'delete from shares')).rowCount).toBe(0)
+  for (const table of ['pages', 'files', 'databases', 'teams', 'team_members']) expect((await asVisitor(share.slug, `select 1 from ${table}`)).rowCount).toBe(0)
+  // A team sees its own links only, whatever link was read before on the same connection.
+  expect(await database.publicShare(share.slug)).toMatchObject({ pageId: page })
+  expect((await scoped(a.team.id, 'select 1 from shares')).rowCount).toBe(0)
+  await expect(database.withTeam(a.team.id, t => t.shares.get(page))).rejects.toThrow('not_found')
+  await expect(database.withTeam(a.team.id, t => t.shares.revoke(page))).rejects.toThrow('not_found')
+  await database.withTeam(b.team.id, t => t.shares.revoke(page))
+  expect(await database.publicShare(share.slug)).toBeNull()
+  // Publishing twice at once makes one link.
+  const both = await Promise.all([1, 2].map(() => database.withTeam(b.team.id, t => t.shares.save(page, b.user.id, {}))))
+  expect(both[0]!.slug).toBe(both[1]!.slug)
+  expect(both[0]!.slug).not.toBe(share.slug)
+  await database.withTeam(b.team.id, t => t.shares.revoke(page))
 })
 
 it('a favorite cannot cross teams, nor belong to someone outside of the team', async () => {

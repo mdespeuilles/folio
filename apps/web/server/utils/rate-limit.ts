@@ -12,9 +12,18 @@ function clientIp(event: H3Event): string {
 export function rateLimit(event: H3Event, scope: string, limit: number, windowMs: number) {
   // Test stacks only.
   if (process.env.DISABLE_RATE_LIMIT === 'true') return
+  consume(`${scope}:${clientIp(event)}`, limit, windowMs)
+}
+
+/** The same for everyone at once, such as the password of one share. */
+export function rateLimitAll(scope: string, limit: number, windowMs: number) {
+  if (process.env.DISABLE_RATE_LIMIT === 'true') return
+  consume(scope, limit, windowMs)
+}
+
+function consume(key: string, limit: number, windowMs: number) {
   const now = Date.now()
   if (attempts.size > 5000) for (const [key, entry] of attempts) if (entry.resetAt < now) attempts.delete(key)
-  const key = `${scope}:${clientIp(event)}`
   const entry = attempts.get(key)
   if (!entry || entry.resetAt < now) attempts.set(key, { count: 1, resetAt: now + windowMs })
   else if (++entry.count > limit) throw apiError(429, 'too_many_attempts')

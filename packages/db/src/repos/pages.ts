@@ -216,6 +216,25 @@ export function pagesRepo(tx: Tx, teamId: string) {
       return orphans
     },
 
+    /** A live page and, when asked, its live descendants: parents first, in the order of the tree. */
+    async branch(id: string, withChildren: boolean): Promise<PageSummary[]> {
+      const root = await getLive(id)
+      if (!withChildren) return [root]
+      const rows = await tx.select(summary).from(pages)
+        .where(and(eq(pages.teamId, teamId), inArray(pages.id, await descendants(id)), isNull(pages.deletedAt)))
+        .orderBy(asc(pages.position), asc(pages.createdAt))
+      // A live page below a trashed one is not part of the branch.
+      const out = [root]
+      for (let i = 0; i < out.length; i++) out.push(...rows.filter(row => row.parentId === out[i]!.id))
+      return out
+    },
+
+    async contentJson(id: string): Promise<Record<string, unknown>> {
+      const [row] = await tx.select({ contentJson: pages.contentJson }).from(pages).where(and(own(id), isNull(pages.deletedAt)))
+      if (!row) throw new NotFoundError()
+      return row.contentJson
+    },
+
     async loadContent(id: string): Promise<Uint8Array> {
       const [row] = await tx.select({ ydoc: pages.ydoc }).from(pages).where(own(id))
       if (!row) throw new NotFoundError()

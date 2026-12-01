@@ -50,6 +50,13 @@
       "when": 1796124495476,
       "tag": "0006_databases",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796128003538,
+      "tag": "0007_shares",
+      "breakpoints": true
     }
   ]
 }

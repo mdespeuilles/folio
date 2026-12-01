@@ -15,10 +15,10 @@ export function createPool(url: string, max = 10) {
 }
 
 /** Opens a transaction whose RLS scope is limited to the given team and/or user. */
-export function scoped<T>(db: Db, scope: { teamId?: string, userId?: string }, fn: (tx: Tx) => Promise<T>): Promise<T> {
+export function scoped<T>(db: Db, scope: { teamId?: string, userId?: string, shareSlug?: string }, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     // set_config(..., true) is SET LOCAL with bind parameters.
-    await tx.execute(sql`select set_config('app.team_id', ${scope.teamId ?? ''}, true), set_config('app.user_id', ${scope.userId ?? ''}, true)`)
+    await tx.execute(sql`select set_config('app.team_id', ${scope.teamId ?? ''}, true), set_config('app.user_id', ${scope.userId ?? ''}, true), set_config('app.share_slug', ${scope.shareSlug ?? ''}, true)`)
     return fn(tx)
   })
 }

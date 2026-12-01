@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import type { Field, RowValues, View } from './model.ts'
 import {
   type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
-  text, timestamp, unique, uuid,
+  text, timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core'
 
 const bytea = customType<{ data: Uint8Array, driverData: Buffer }>({
@@ -150,4 +150,23 @@ export const databaseRows = pgTable('database_rows', {
 }, t => [
   foreignKey({ name: 'database_rows_database_fk', columns: [t.teamId, t.databaseId], foreignColumns: [databases.teamId, databases.id] }).onDelete('cascade'),
   index('database_rows_team_database_idx').on(t.teamId, t.databaseId, t.position),
+])
+
+/** Public link to a page. A revoked link never comes back: publishing again makes another one. */
+export const shares = pgTable('shares', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').notNull(),
+  slug: text('slug').notNull().unique(),
+  enabled: boolean('enabled').notNull().default(true),
+  includeChildren: boolean('include_children').notNull().default(false),
+  noindex: boolean('noindex').notNull().default(true),
+  passwordHash: text('password_hash'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, t => [
+  foreignKey({ name: 'shares_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
+  uniqueIndex('shares_active_page_key').on(t.teamId, t.pageId).where(sql`${t.revokedAt} is null`),
 ])
