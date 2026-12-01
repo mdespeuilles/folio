@@ -5,6 +5,7 @@ const schema = z.object({
   icon: z.enum(PAGE_ICON_NAMES).optional(),
   color: z.enum(PAGE_COLOR_NAMES).optional(),
   fullWidth: z.boolean().optional(),
+  coverPosition: z.int().min(0).max(100).optional(),
 })
 
 export default defineTeamHandler(async (event, { withTeam }) => {

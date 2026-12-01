@@ -30,6 +30,7 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - `position` est un entier, renuméroté à chaque déplacement. Un verrou consultatif par équipe empêche deux déplacements simultanés de créer un cycle.
 - Mettre une page à la corbeille donne la même date à tout son sous-arbre ; la restauration ramène exactement cet ensemble.
 - À la suppression définitive, un fichier encore affiché par une autre page lui est rattaché ; sinon son objet S3 est supprimé après le commit.
+- Couverture : un fichier envoyé sur la page elle-même, référencé par une clé composite `(team_id, cover_file_id)`. Remplacée ou retirée, elle est supprimée de S3, sauf si une page l'affiche encore.
 - Le titre est en base et non dans le document Yjs. Les onglets ouverts sur la page sont prévenus par un message `meta-changed`, les autres se mettent à jour au retour du focus.
 
 ### Temps réel

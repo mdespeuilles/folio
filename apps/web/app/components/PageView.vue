@@ -3,7 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ page: PageItem, readonly: boolean }>()
 const { t } = useI18n()
-const { slug, ancestors, update, refresh, restore } = usePages()
+const { slug, ancestors, update, setCover, refresh, restore } = usePages()
 const { trashPage } = usePageActions()
 const { show } = useApiError()
 const config = useRuntimeConfig()
@@ -90,10 +90,34 @@ onBeforeUnmount(() => {
   session.value?.release()
 })
 
-const setMeta = async (patch: { icon?: string, color?: string, fullWidth?: boolean }) => {
+const setMeta = async (patch: { icon?: string, color?: string, fullWidth?: boolean, coverPosition?: number }) => {
   await update(props.page.id, patch).catch(show)
   session.value?.provider.sendStateless('meta-changed')
 }
+
+const coverInput = useTemplateRef<HTMLInputElement>('coverInput')
+const coverPreview = ref<string>()
+const coverSrc = computed(() => coverPreview.value ?? (props.page.coverFileId ? `/api/t/${slug.value}/files/${props.page.coverFileId}` : undefined))
+async function changeCover(file?: File) {
+  if (coverPreview.value) return
+  if (file) coverPreview.value = URL.createObjectURL(file)
+  try {
+    await setCover(props.page.id, file ? await uploadImageFile(slug.value, props.page.id, file) : null)
+    session.value?.provider.sendStateless('meta-changed')
+  }
+  catch (e) { show(e) }
+  finally {
+    if (coverPreview.value) URL.revokeObjectURL(coverPreview.value)
+    coverPreview.value = undefined
+  }
+}
+function onCoverPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) changeCover(file)
+}
+
 const path = computed(() => ancestors(props.page.id))
 const moveOpen = ref(false)
 const menu = computed<DropdownMenuItem[][]>(() => [
@@ -132,17 +156,27 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
         {{ t('trash.restore') }}
       </UButton>
     </div>
+    <PageCover
+      v-if="coverSrc" :src="coverSrc" :position="coverPreview ? 50 : page.coverPosition" :editable="editable" :uploading="!!coverPreview"
+      @change="coverInput?.click()" @remove="changeCover()" @position="coverPosition => setMeta({ coverPosition })"
+    />
+    <input ref="coverInput" type="file" class="hidden" :accept="IMAGE_TYPES.join(',')" data-testid="cover-input" @change="onCoverPicked">
     <div class="flex-1" @mousedown="onMarginDown">
-      <article class="mx-auto w-full px-5 pb-24 pt-14" :class="page.fullWidth ? 'sm:px-24' : 'max-w-[760px] sm:px-12'" :data-full-width="page.fullWidth">
+      <article class="group/page mx-auto w-full px-5 pb-24" :class="[page.fullWidth ? 'sm:px-24' : 'max-w-[760px] sm:px-12', coverSrc ? '-mt-7' : 'pt-14']" :data-full-width="page.fullWidth">
+        <div v-if="editable && !coverSrc" class="-mt-9 h-9 opacity-0 transition-opacity focus-within:opacity-100 group-hover/page:opacity-100 pointer-coarse:opacity-100">
+          <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-image" class="-ml-2.5" @click="coverInput?.click()">
+            {{ t('cover.add') }}
+          </UButton>
+        </div>
         <UPopover v-if="!readonly" :content="{ align: 'start' }">
-          <button type="button" class="mb-5 cursor-pointer rounded-[14px]" :aria-label="t('page.changeIcon')">
+          <button type="button" class="relative mb-5 cursor-pointer rounded-[14px]" :aria-label="t('page.changeIcon')">
             <PageTile :icon="page.icon" :color="page.color" size="lg" />
           </button>
           <template #content>
             <IconPicker :icon="page.icon" :color="page.color" @update="setMeta" />
           </template>
         </UPopover>
-        <PageTile v-else :icon="page.icon" :color="page.color" size="lg" class="mb-5" />
+        <PageTile v-else :icon="page.icon" :color="page.color" size="lg" class="relative mb-5" />
         <h1>
           <textarea
             ref="titleInput" rows="1" :value="title" :readonly="!editable" maxlength="300" :placeholder="t('page.untitled')" :aria-label="t('page.titleLabel')"

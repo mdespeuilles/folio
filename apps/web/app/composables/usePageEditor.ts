@@ -54,25 +54,11 @@ const BlockSelection = NodeRange.extend({
   },
 }).configure({ key: 'Mod' })
 
-const IMAGE_TYPE_SET = new Set<string>(IMAGE_TYPES)
-
 export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, onEscapeTop: () => void }) {
   const { t } = useI18n()
   const { show } = useApiError()
   const uploads = createUploads()
   const base = `/api/t/${options.team}`
-
-  async function sendFile(file: File): Promise<string> {
-    if (!IMAGE_TYPE_SET.has(file.type)) throw Object.assign(new Error('type'), { data: { data: { code: 'unsupported_image' } } })
-    if (file.size > MAX_FILE_SIZE) throw Object.assign(new Error('size'), { data: { data: { code: 'file_too_large' } } })
-    const { id, uploadUrl } = await $fetch<{ id: string, uploadUrl: string }>(`${base}/files`, {
-      method: 'POST', body: { pageId: options.pageId, filename: file.name || 'image', mime: file.type, size: file.size },
-    })
-    const response = await fetch(uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } })
-    if (!response.ok) throw Object.assign(new Error('upload'), { data: { data: { code: 'upload_failed' } } })
-    await $fetch(`${base}/files/${id}/confirm`, { method: 'POST' })
-    return id
-  }
 
   function findBlock(id: string): { pos: number } | null {
     let found: { pos: number } | null = null
@@ -86,7 +72,7 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
   async function uploadImage(blockId: string, file: File): Promise<boolean> {
     uploads.set(blockId, file)
     try {
-      const fileId = await sendFile(file)
+      const fileId = await uploadImageFile(options.team, options.pageId, file)
       const block = editor.isDestroyed ? null : findBlock(blockId)
       if (block) {
         const { tr } = editor.state
@@ -127,7 +113,7 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' })
         .then(response => (response.ok ? response.blob() : null))
         .then((blob) => {
-          if (blob && IMAGE_TYPE_SET.has(blob.type)) return uploadImage(id, new File([blob], 'image', { type: blob.type }))
+          if (blob && isSupportedImage(blob.type)) return uploadImage(id, new File([blob], 'image', { type: blob.type }))
         })
         .catch(() => {})
     }

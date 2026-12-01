@@ -11,6 +11,8 @@ const summary = {
   icon: pages.icon,
   color: pages.color,
   fullWidth: pages.fullWidth,
+  coverFileId: pages.coverFileId,
+  coverPosition: pages.coverPosition,
   updatedAt: pages.updatedAt,
   deletedAt: pages.deletedAt,
 }
@@ -72,11 +74,36 @@ export function pagesRepo(tx: Tx, teamId: string) {
       return row!
     },
 
-    async update(id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean }): Promise<PageSummary> {
+    async update(id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean, coverPosition?: number }): Promise<PageSummary> {
       const [row] = await tx.update(pages).set({ ...patch, updatedAt: new Date() })
         .where(and(own(id), isNull(pages.deletedAt))).returning(summary)
       if (!row) throw new NotFoundError()
       return row
+    },
+
+    /**
+     * Sets or removes the cover. The file must have been uploaded on this page.
+     * Returns the S3 key of the replaced file, to remove after commit, unless a page still shows it.
+     */
+    async setCover(id: string, fileId: string | null): Promise<{ page: PageSummary, orphan: string | null }> {
+      const [current] = await tx.select({ coverFileId: pages.coverFileId }).from(pages)
+        .where(and(own(id), isNull(pages.deletedAt))).for('update')
+      if (!current) throw new NotFoundError()
+      if (fileId) {
+        const [file] = await tx.select({ id: files.id }).from(files)
+          .where(and(eq(files.teamId, teamId), eq(files.id, fileId), eq(files.pageId, id), isNotNull(files.uploadedAt)))
+        if (!file) throw new NotFoundError()
+      }
+      const previous = current.coverFileId
+      const [page] = await tx.update(pages)
+        .set({ coverFileId: fileId, ...(previous === fileId ? {} : { coverPosition: 50 }), updatedAt: new Date() })
+        .where(own(id)).returning(summary)
+      if (!previous || previous === fileId) return { page: page!, orphan: null }
+      const [shown] = await tx.select({ id: pages.id }).from(pages)
+        .where(and(eq(pages.teamId, teamId), sql`${pages.contentJson}::text like ${`%${previous}%`}`)).limit(1)
+      if (shown) return { page: page!, orphan: null }
+      const [removed] = await tx.delete(files).where(and(eq(files.teamId, teamId), eq(files.id, previous))).returning({ s3Key: files.s3Key })
+      return { page: page!, orphan: removed?.s3Key ?? null }
     },
 
     /** Moves a page under `parentId`, at `index` among its new siblings. */

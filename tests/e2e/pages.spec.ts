@@ -1,4 +1,5 @@
 import { expect, Folio, PASSWORD, test } from '../support/fixtures.ts'
+import { twoColorPng } from '../support/png.ts'
 
 const row = (folio: Folio, title: string) => folio.page.locator('[data-page-id]', { hasText: title })
 
@@ -140,4 +141,48 @@ test('page: full width, kept after a reload', async ({ folio, page }) => {
   expect((await article.boundingBox())!.width).toBeGreaterThan(before + 100)
   await toggle()
   await expect.poll(async () => (await article.boundingBox())!.width).toBe(before)
+})
+
+test('page cover: add, reposition, change, remove', async ({ folio, page }) => {
+  await folio.newPage()
+  const cover = page.getByTestId('page-cover')
+  const image = cover.locator('img')
+  const pick = async (width: number, height: number) => {
+    const saved = page.waitForResponse(r => r.url().endsWith('/cover') && r.ok())
+    const chooser = page.waitForEvent('filechooser')
+    await (await cover.count() ? cover.getByRole('button', { name: 'Changer' }) : page.getByRole('button', { name: 'Ajouter une couverture' })).click()
+    await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: twoColorPng(width, height) })
+    await saved
+  }
+  await pick(800, 1600)
+  await expect(image).toHaveAttribute('src', /\/files\//)
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalHeight)).toBe(1600)
+  await cover.hover()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/cover.png` })
+
+  await cover.getByRole('button', { name: 'Repositionner' }).click()
+  const box = (await cover.boundingBox())!
+  await page.mouse.move(box.x + 300, box.y + 60)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 300, box.y + 160, { steps: 5 })
+  await page.mouse.up()
+  await folio.press('ArrowUp')
+  const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.ok())
+  await cover.getByRole('button', { name: 'Appliquer' }).click()
+  await saved
+  const position = await image.evaluate(el => el.style.objectPosition)
+  expect(Number(/ (\d+)%/.exec(position)![1])).toBeLessThan(45)
+  await page.reload()
+  await folio.editor.waitFor()
+  await expect.poll(() => image.evaluate(el => el.style.objectPosition)).toBe(position)
+
+  await cover.hover()
+  await pick(1200, 400)
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1200)
+  await cover.hover()
+  await cover.getByRole('button', { name: 'Retirer' }).click()
+  await expect(cover).toHaveCount(0)
+  await page.reload()
+  await folio.editor.waitFor()
+  await expect(cover).toHaveCount(0)
 })

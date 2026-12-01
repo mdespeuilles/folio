@@ -42,9 +42,13 @@ export function usePages() {
     await refresh()
     return page
   }
-  const update = async (id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean }, options: { keepalive?: boolean } = {}) => {
+  const update = async (id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean, coverPosition?: number }, options: { keepalive?: boolean } = {}) => {
     patchLocal(id, patch)
     await $fetch(`${base()}/pages/${id}`, { method: 'PATCH', body: patch, keepalive: options.keepalive })
+  }
+  const setCover = async (id: string, fileId: string | null) => {
+    const page = await $fetch<PageItem>(`${base()}/pages/${id}/cover`, { method: 'PUT', body: { fileId } })
+    patchLocal(id, { coverFileId: page.coverFileId, coverPosition: page.coverPosition })
   }
   const move = async (id: string, parentId: string | null, index: number) => {
     await $fetch(`${base()}/pages/${id}/move`, { method: 'POST', body: { parentId, index } }).finally(refresh)
@@ -61,5 +65,5 @@ export function usePages() {
   }
   const purge = (id: string) => $fetch(`${base()}/trash/${id}`, { method: 'DELETE' })
 
-  return { slug, list, byId, tree, ancestors, isInside, refresh, patchLocal, create, update, move, trash, listTrash, restore, purge }
+  return { slug, list, byId, tree, ancestors, isInside, refresh, patchLocal, create, update, setCover, move, trash, listTrash, restore, purge }
 }

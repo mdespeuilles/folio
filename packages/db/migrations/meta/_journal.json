@@ -29,6 +29,13 @@
       "when": 1796117125740,
       "tag": "0003_page_full_width",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796118386957,
+      "tag": "0004_page_cover",
+      "breakpoints": true
     }
   ]
 }

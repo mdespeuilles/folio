@@ -31,6 +31,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/index.post.ts': { method: 'POST', path: () => '/pages', body: () => ({ title: 'intrus', parentId: page }) },
   'pages/[id]/index.get.ts': { method: 'GET', path: () => `/pages/${page}` },
   'pages/[id]/index.patch.ts': { method: 'PATCH', path: () => `/pages/${page}`, body: () => ({ title: 'pirate', fullWidth: true }) },
+  'pages/[id]/cover.put.ts': { method: 'PUT', path: () => `/pages/${page}/cover`, body: () => ({ fileId: null }) },
   'pages/[id]/index.delete.ts': { method: 'DELETE', path: () => `/pages/${page}` },
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
@@ -82,6 +83,41 @@ describe('isolation between teams', () => {
   it('cannot move a page under a page of another team', async () => {
     const mine = (await a.request('POST', a.api('/pages'), {})).data.id
     expect((await a.request('POST', a.api(`/pages/${mine}/move`), { parentId: page, index: 0 })).status).toBe(404)
+  })
+
+  it('a cover can only be a file uploaded on the page itself', async () => {
+    const mine = (await a.request('POST', a.api('/pages'), {})).data.id
+    expect((await a.request('PUT', a.api(`/pages/${mine}/cover`), { fileId: file })).status).toBe(404)
+    const other = (await b.request('POST', b.api('/pages'), {})).data.id
+    expect((await b.request('PUT', b.api(`/pages/${other}/cover`), { fileId: file })).status).toBe(404)
+    const pending = (await b.request('POST', b.api('/files'), { pageId: other, filename: 'a.png', mime: 'image/png', size: 5 })).data.id
+    expect((await b.request('PUT', b.api(`/pages/${other}/cover`), { fileId: pending })).status).toBe(404)
+    await b.request('DELETE', b.api(`/pages/${other}`))
+    await b.request('DELETE', b.api(`/trash/${other}`))
+  })
+
+  it('replacing or removing a cover deletes its file', async () => {
+    const own = (await a.request('POST', a.api('/pages'), {})).data.id
+    const upload = async () => {
+      const { data } = await a.request('POST', a.api('/files'), { pageId: own, filename: 'a.png', mime: 'image/png', size: png.length })
+      await fetch(data.uploadUrl, { method: 'PUT', body: png, headers: { 'content-type': 'image/png' } })
+      await a.request('POST', a.api(`/files/${data.id}/confirm`))
+      return data.id as string
+    }
+    const [first, second] = [await upload(), await upload()]
+    const set = async (fileId: string | null) => (await a.request('PUT', a.api(`/pages/${own}/cover`), { fileId })).data
+    expect(await set(first)).toMatchObject({ coverFileId: first, coverPosition: 50 })
+    const url = (await a.request('GET', a.api(`/files/${first}`))).headers.get('location')!
+    await a.request('PATCH', a.api(`/pages/${own}`), { coverPosition: 80 })
+    expect(await set(second)).toMatchObject({ coverFileId: second, coverPosition: 50 })
+    expect((await a.request('GET', a.api(`/files/${first}`))).status).toBe(404)
+    expect((await fetch(url)).status).toBe(404)
+    expect(await set(null)).toMatchObject({ coverFileId: null })
+    expect((await a.request('GET', a.api(`/files/${second}`))).status).toBe(404)
+    // A page purged with its cover.
+    await set(await upload())
+    await a.request('DELETE', a.api(`/pages/${own}`))
+    expect((await a.request('DELETE', a.api(`/trash/${own}`))).status).toBe(200)
   })
 
   it('team B still has its data, untouched', async () => {

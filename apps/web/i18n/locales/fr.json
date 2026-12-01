@@ -86,6 +86,15 @@
     "emptyTeamText": "Créez une première page pour commencer à écrire.",
     "fullWidth": "Pleine largeur"
   },
+  "cover": {
+    "add": "Ajouter une couverture",
+    "change": "Changer",
+    "reposition": "Repositionner",
+    "remove": "Retirer",
+    "alt": "Couverture de la page",
+    "position": "Position verticale de la couverture",
+    "repositionHelp": "Glissez l'image pour la repositionner"
+  },
   "picker": {
     "color": "Couleur",
     "icon": "Icône",

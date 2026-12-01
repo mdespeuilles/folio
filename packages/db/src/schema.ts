@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  type AnyPgColumn, bigint, boolean, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -53,6 +53,10 @@ export const pages = pgTable('pages', {
   icon: text('icon').notNull().default('file-text'),
   color: text('color').notNull().default('sky'),
   fullWidth: boolean('full_width').notNull().default(false),
+  /** Banner at the top of the page: a file uploaded on this very page. */
+  coverFileId: uuid('cover_file_id'),
+  /** Vertical focus of the banner, in percent. */
+  coverPosition: integer('cover_position').notNull().default(50),
   ydoc: bytea('ydoc').notNull(),
   contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull(),
   contentText: text('content_text').notNull().default(''),
@@ -63,7 +67,7 @@ export const pages = pgTable('pages', {
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
-}, t => [
+}, (t): PgTableExtraConfigValue[] => [
   unique('pages_team_id_id_key').on(t.teamId, t.id),
   // Composite key: a parent page can only belong to the same team.
   foreignKey({
@@ -71,6 +75,12 @@ export const pages = pgTable('pages', {
     columns: [t.teamId, t.parentId],
     foreignColumns: [t.teamId, t.id] as [AnyPgColumn, AnyPgColumn],
   }).onDelete('cascade'),
+  // In SQL: ON DELETE SET NULL (cover_file_id), which Drizzle cannot express (see migration 0004).
+  foreignKey({
+    name: 'pages_cover_fk',
+    columns: [t.teamId, t.coverFileId],
+    foreignColumns: [files.teamId, files.id] as [AnyPgColumn, AnyPgColumn],
+  }),
   index('pages_team_parent_idx').on(t.teamId, t.parentId, t.position),
   index('pages_search_idx').using('gin', t.search),
 ])
@@ -92,5 +102,6 @@ export const files = pgTable('files', {
     columns: [t.teamId, t.pageId],
     foreignColumns: [pages.teamId, pages.id],
   }).onDelete('cascade'),
+  unique('files_team_id_id_key').on(t.teamId, t.id),
   index('files_team_page_idx').on(t.teamId, t.pageId),
 ])

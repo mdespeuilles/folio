@@ -66,6 +66,26 @@ it('a page cannot have a parent in another team', async () => {
   await expect(scoped(a.team.id, `insert into pages (team_id, parent_id, ydoc, content_json) values ($1, $2, '', '{}')`, [a.team.id, page])).rejects.toThrow(/pages_parent_fk/)
 })
 
+it('a cover cannot be a file of another team', async () => {
+  const id = crypto.randomUUID()
+  await database.withTeam(b.team.id, t => t.files.create({ id, pageId: page, s3Key: `teams/${b.team.id}/files/${id}`, filename: 'a.png', mime: 'image/png', size: 1 }))
+  await expect(scoped(a.team.id, `insert into pages (team_id, cover_file_id, ydoc, content_json) values ($1, $2, '', '{}')`, [a.team.id, id])).rejects.toThrow(/pages_cover_fk/)
+})
+
+it('deleting the file of a cover only clears the cover', async () => {
+  const id = crypto.randomUUID()
+  const covered = (await b.request('POST', b.api('/pages'), {})).data.id
+  await database.withTeam(b.team.id, t => t.files.create({ id, pageId: covered, s3Key: `teams/${b.team.id}/files/${id}`, filename: 'a.png', mime: 'image/png', size: 1 }))
+  await database.withTeam(b.team.id, async (t) => {
+    await t.files.confirm(id)
+    await t.pages.setCover(covered, id)
+    await t.files.remove(id)
+    expect((await t.pages.get(covered)).coverFileId).toBeNull()
+    await t.pages.trash(covered)
+    await t.pages.purge(covered)
+  })
+})
+
 it('the data access layer filters by team and does not leak the scope between transactions', async () => {
   await expect(database.withTeam(a.team.id, t => t.pages.get(page))).rejects.toThrow('not_found')
   await expect(database.withTeam(a.team.id, t => t.pages.loadContent(page))).rejects.toThrow('not_found')

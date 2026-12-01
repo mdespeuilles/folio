@@ -6,6 +6,8 @@ export interface PageItem {
   icon: string
   color: string
   fullWidth: boolean
+  coverFileId: string | null
+  coverPosition: number
   updatedAt: string
   deletedAt: string | null
 }
