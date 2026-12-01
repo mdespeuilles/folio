@@ -48,7 +48,7 @@ it('the application role cannot bypass RLS', async () => {
 })
 
 it('sees nothing without a scope', async () => {
-  for (const table of ['pages', 'files', 'favorites', 'databases', 'database_rows', 'shares', 'api_tokens', 'teams', 'team_members']) {
+  for (const table of ['pages', 'files', 'favorites', 'databases', 'database_rows', 'shares', 'api_tokens', 'oauth_grants', 'oauth_tokens', 'teams', 'team_members']) {
     expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0)
   }
 })

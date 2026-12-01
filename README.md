@@ -24,11 +24,13 @@ pnpm dev                  # http://localhost:3100
 
 ## MCP
 
-Dans l'app : menu de l'équipe, « Accès MCP ». Le jeton affiché une seule fois donne accès à cette équipe seulement, en lecture ou en lecture et écriture.
+L'adresse est `https://<votre domaine>/mcp`.
 
-```sh
-claude mcp add --transport http folio http://localhost:3100/mcp --header "Authorization: Bearer folio_…"
-```
+- **Claude (web, bureau, mobile)** : Paramètres, Connecteurs, ajouter un connecteur personnalisé, coller l'adresse. Folio demande l'équipe et les droits. L'adresse doit être accessible depuis Internet.
+- **Claude Code** : `claude mcp add --transport http folio https://<votre domaine>/mcp`, puis `/mcp` pour se connecter.
+- **Script** : menu de l'équipe, « Accès MCP », créer un jeton (propriétaire et administrateurs), puis `--header "Authorization: Bearer folio_…"`.
+
+Les connexions se retirent dans « Accès MCP ». Pour un autre programme en ligne que Claude, ajouter son domaine à `MCP_OAUTH_HOSTS`.
 
 ## NAS
 

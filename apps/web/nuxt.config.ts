@@ -29,6 +29,10 @@ export default defineNuxtConfig({
   },
   app: { head: { title: 'Folio', meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
   build: { transpile: ['@folio/editor'] },
+  routeRules: {
+    // The consent cannot be shown inside another site, and its address (which names the program) stays here.
+    '/oauth/authorize': { headers: { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': 'frame-ancestors \'none\'', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } },
+  },
   nitro: {
     externals: { inline: [/@folio\//, /packages\/(db|storage|editor)\//] },
     esbuild: { options: { target: 'node24' } },

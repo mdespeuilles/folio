@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { Field, RowValues, View } from './model.ts'
 import {
-  type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -190,4 +190,43 @@ export const apiTokens = pgTable('api_tokens', {
 }, t => [
   foreignKey({ name: 'api_tokens_member_fk', columns: [t.teamId, t.userId], foreignColumns: [teamMembers.teamId, teamMembers.userId] }).onDelete('cascade'),
   index('api_tokens_team_idx').on(t.teamId, t.userId),
+])
+
+/** A program connected by OAuth to one team, on behalf of a member: it disappears with them. */
+export const oauthGrants = pgTable('oauth_grants', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull(),
+  /** SHA-256 of the client id: its tokens only work with it. */
+  clientHash: text('client_hash').notNull(),
+  clientName: text('client_name').notNull(),
+  /** Where the program was sent back to, to recognize it. */
+  redirectHost: text('redirect_host').notNull(),
+  scopes: text('scopes').array().notNull(),
+  /** Null until the program has exchanged its code. */
+  connectedAt: timestamp('connected_at', { withTimezone: true }),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, t => [
+  unique('oauth_grants_team_id_id_unique').on(t.teamId, t.id),
+  foreignKey({ name: 'oauth_grants_member_fk', columns: [t.teamId, t.userId], foreignColumns: [teamMembers.teamId, teamMembers.userId] }).onDelete('cascade'),
+  index('oauth_grants_team_idx').on(t.teamId, t.userId),
+])
+
+/** Codes, access and refresh tokens of a connection. Only the hashes are stored. */
+export const oauthTokens = pgTable('oauth_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  grantId: uuid('grant_id').notNull(),
+  kind: text('kind', { enum: ['code', 'access', 'refresh'] }).notNull(),
+  /** Codes only: what the exchange has to prove. */
+  codeChallenge: text('code_challenge'),
+  redirectUri: text('redirect_uri'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** Codes and refresh tokens are used once: presented again, they end the connection. */
+  usedAt: timestamp('used_at', { withTimezone: true }),
+}, t => [
+  foreignKey({ name: 'oauth_tokens_grant_fk', columns: [t.teamId, t.grantId], foreignColumns: [oauthGrants.teamId, oauthGrants.id] }).onDelete('cascade'),
+  check('oauth_tokens_kind_check', sql`${t.kind} in ('code', 'access', 'refresh')`),
+  index('oauth_tokens_grant_idx').on(t.teamId, t.grantId),
 ])

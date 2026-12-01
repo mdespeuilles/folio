@@ -139,6 +139,16 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Un jeton est en lecture, ou en lecture et écriture ; les outils d'écriture n'existent pas pour le premier. Le propriétaire et les administrateurs gèrent les jetons.
 - Un id d'une autre équipe, inconnu ou à la corbeille : la même réponse, « Not found. »
 
+### Connexion par OAuth (validé par Maxence le 01/12/2026, en plus du jeton prévu)
+- Coller l'adresse `/mcp` dans Claude suffit : Folio est son propre serveur OAuth 2.1 (métadonnées RFC 9728 et 8414, enregistrement RFC 7591, PKCE S256 obligatoire, RFC 9207, révocation RFC 7009). Aucun service externe, aucune dépendance.
+- La personne choisit l'équipe et les droits sur l'écran de consentement ; le programme ne choisit jamais. Lecture seule par défaut.
+- Ouvert aux membres, chacun pour son compte : ils ne voient et n'arrêtent que leurs connexions. Le propriétaire et les administrateurs voient et arrêtent toutes celles de l'équipe, et restent seuls à gérer les jetons.
+- L'enregistrement d'un programme ne stocke rien : son identifiant contient ce qu'il a déclaré, signé. Changer `NUXT_APP_SECRET` oblige donc à reconnecter les programmes.
+- N'importe qui peut se déclarer « Claude » : seuls les sites de `MCP_OAUTH_HOSTS` (claude.ai et claude.com par défaut) et l'ordinateur de la personne peuvent recevoir un code.
+- Code : 5 minutes, une fois. Accès : 1 heure. Renouvellement : 60 jours glissants, à usage unique ; présenté à nouveau après 30 secondes, il met fin à la connexion (vol possible). Seuls les SHA-256 sont stockés.
+- Le rôle est relu à chaque appel et à chaque renouvellement. Quitter l'équipe supprime la connexion (clé étrangère).
+- L'adresse annoncée vient de `APP_ORIGIN`, jamais de l'en-tête `Host` quand elle est connue.
+
 ### Écritures
 - Les outils ouvrent la page comme un onglet, par le serveur collab (`COLLAB_INTERNAL_URL` dans Docker), et répondent quand il a tout reçu. Les onglets ouverts suivent, et ce qu'on y tape au même moment est gardé. Si le serveur collab ne répond pas, rien n'est changé ; la lecture se rabat sur la base.
 - `update_page` garde l'id des blocs inchangés, et de ceux que précède leur commentaire `<!-- id: … -->`. Couleurs et icônes, que le Markdown ne sait pas dire, sont conservées.

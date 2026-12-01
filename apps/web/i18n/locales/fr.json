@@ -51,7 +51,9 @@
     "forbidden_role": "Seuls le propriétaire et les administrateurs de l'équipe peuvent faire cela.",
     "too_many_tokens": "Une équipe a 50 jetons au maximum.",
     "collab_unavailable": "Le serveur de synchronisation ne répond pas.",
-    "method_not_allowed": "Cette méthode n'est pas acceptée ici."
+    "method_not_allowed": "Cette méthode n'est pas acceptée ici.",
+    "oauth_invalid_client": "Cette demande de connexion n'est pas valide, ou vient d'un site qui n'est pas autorisé.",
+    "too_many_connections": "Vous avez déjà 20 connexions dans cette équipe : retirez-en une."
   },
   "auth": {
     "login": "Se connecter",
@@ -720,7 +722,7 @@
   },
   "tokens": {
     "title": "Accès MCP",
-    "help": "Un jeton donne accès aux pages et aux bases de cette équipe, en votre nom, à un programme comme Claude.",
+    "help": "Connectez Claude, ou un autre programme, aux pages et aux bases de cette équipe. Il agit en votre nom.",
     "endpoint": "Adresse",
     "name": "Nom du jeton",
     "namePlaceholder": "Claude sur mon ordinateur",
@@ -739,6 +741,37 @@
     "revokeOf": "Révoquer {name}",
     "none": "Aucun jeton.",
     "revokeTitle": "Révoquer « {name} » ?",
-    "revokeHelp": "Le programme qui l'utilise perdra aussitôt son accès."
+    "revokeHelp": "Le programme qui l'utilise perdra aussitôt son accès.",
+    "connectHelp": "Dans Claude : Paramètres, Connecteurs, ajouter un connecteur personnalisé, puis collez cette adresse. Folio vous demandera votre accord.",
+    "connectCode": "Dans Claude Code, lancez cette commande, puis /mcp pour vous connecter :",
+    "connections": "Connexions",
+    "connectionWrite": "{host} · lecture et écriture · {owner}",
+    "connectionRead": "{host} · lecture seule · {owner}",
+    "disconnect": "Déconnecter",
+    "disconnectOf": "Déconnecter {name}",
+    "noConnection": "Aucune connexion.",
+    "listHelp": "Pour un script, ou un programme qui ne sait pas se connecter.",
+    "disconnectTitle": "Déconnecter « {name} » ?"
+  },
+  "connect": {
+    "pageTitle": "Autoriser un accès",
+    "title": "{name} demande l'accès à Folio",
+    "account": "Vous êtes connecté en tant que {email}.",
+    "site": "Le programme est celui de {host}. Refusez si vous n'avez rien demandé.",
+    "local": "Le programme se trouve sur cet ordinateur. Refusez si vous n'avez rien demandé.",
+    "team": "Équipe",
+    "teamHelp": "Le programme ne verra rien des autres équipes.",
+    "access": "Droits",
+    "read": "Lecture seule",
+    "readHelp": "Chercher et lire les pages et les bases.",
+    "write": "Lecture et écriture",
+    "writeHelp": "Aussi créer et modifier des pages et des lignes, en votre nom.",
+    "deny": "Refuser",
+    "allow": "Autoriser",
+    "revokeHelp": "Vous pourrez retirer cet accès à tout moment : menu de l'équipe, « Accès MCP ».",
+    "refusedTitle": "Connexion impossible",
+    "backToFolio": "Aller à Folio",
+    "doneTitle": "C'est noté",
+    "doneHelp": "Vous pouvez fermer cette page et revenir au programme."
   }
 }

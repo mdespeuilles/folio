@@ -62,6 +62,8 @@ services:
     environment:
       <<: *s3
       DATABASE_URL: *database-url
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      MCP_OAUTH_HOSTS: ${MCP_OAUTH_HOSTS:-}
       COLLAB_SECRET: ${COLLAB_SECRET:?}
       NUXT_APP_SECRET: ${APP_SECRET:?}
       NUXT_PUBLIC_COLLAB_URL: ${COLLAB_URL:?}

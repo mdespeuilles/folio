@@ -74,6 +74,9 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'tokens/index.get.ts': { method: 'GET', path: () => '/tokens' },
   'tokens/index.post.ts': { method: 'POST', path: () => '/tokens', body: () => ({ name: 'pirate', write: true }) },
   'tokens/[id]/index.delete.ts': { method: 'DELETE', path: () => `/tokens/${token}` },
+  'connections/index.get.ts': { method: 'GET', path: () => '/connections' },
+  // With the id of a real connection: oauth.test.ts.
+  'connections/[id]/index.delete.ts': { method: 'DELETE', path: () => `/connections/${token}` },
   'search.get.ts': { method: 'GET', path: () => '/search?q=secret' },
   'unfurl.post.ts': { method: 'POST', path: () => '/unfurl', body: () => ({ url: 'https://example.com' }) },
   'trash/index.get.ts': { method: 'GET', path: () => '/trash' },
@@ -83,7 +86,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'search.get.ts', 'unfurl.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'connections/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {

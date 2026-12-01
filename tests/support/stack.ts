@@ -36,6 +36,7 @@ export async function startStack(name: string, port: number): Promise<Stack> {
   const env = {
     ...process.env,
     DATABASE_URL: appUrl.href,
+    APP_ORIGIN: `http://localhost:${port}`,
     S3_BUCKET: `folio-${name}`,
     NUXT_HOST: '127.0.0.1', NUXT_PORT: String(port), PORT: String(port),
     COLLAB_PORT: String(collabPort), COLLAB_HOST: '127.0.0.1',

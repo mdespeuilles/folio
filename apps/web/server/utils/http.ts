@@ -30,3 +30,8 @@ export async function translateErrors<T>(run: () => Promise<T>): Promise<T> {
     throw error
   }
 }
+
+/** Public address of the app. From the environment when known: the address of the request is what the client says. */
+export function appOrigin(event: H3Event): string {
+  return process.env.APP_ORIGIN ? new URL(process.env.APP_ORIGIN).origin : getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin
+}

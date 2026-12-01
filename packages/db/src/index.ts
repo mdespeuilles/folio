@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import { accounts } from './accounts.ts'
 import { createPool, scoped } from './client.ts'
+import { connectionsRepo, isOauthToken, type IssuedTokens } from './repos/connections.ts'
 import { databasesRepo } from './repos/databases.ts'
 import { favoritesRepo } from './repos/favorites.ts'
 import { filesRepo } from './repos/files.ts'
@@ -8,10 +9,11 @@ import { membersRepo } from './repos/members.ts'
 import { pagesRepo } from './repos/pages.ts'
 import { isShareSlug, sharesRepo } from './repos/shares.ts'
 import { hashToken, isTokenLike, type TokenScope, tokensRepo } from './repos/tokens.ts'
-import { apiTokens, shares, users } from './schema.ts'
+import { apiTokens, oauthTokens, shares, users } from './schema.ts'
 
 export { ConflictError, InvalidError, NotFoundError } from './errors.ts'
 export type { Membership, Team, User } from './accounts.ts'
+export { pkceChallenge, type ConnectionSummary, type IssuedTokens } from './repos/connections.ts'
 export type { DatabaseContent, DatabaseSummary, RowResult } from './repos/databases.ts'
 export type { FileRow } from './repos/files.ts'
 export type { MemberSummary } from './repos/members.ts'
@@ -27,10 +29,19 @@ export type { TeamRole } from './schema.ts'
  */
 export function createDatabase(url: string, options: { max?: number } = {}) {
   const { pool, db } = createPool(url, options.max)
+  /** The team and the connection of an OAuth token. RLS limits this read to the token presented. */
+  async function oauthToken(kind: 'code' | 'access' | 'refresh', token: string) {
+    if (!isOauthToken(kind, token)) return null
+    const tokenHash = hashToken(token)
+    return scoped(db, { tokenHash }, async (tx) => {
+      const [row] = await tx.select({ teamId: oauthTokens.teamId, grantId: oauthTokens.grantId, expiresAt: oauthTokens.expiresAt }).from(oauthTokens).where(and(eq(oauthTokens.tokenHash, tokenHash), eq(oauthTokens.kind, kind)))
+      return row ?? null
+    })
+  }
   return {
     accounts: accounts(db),
     withTeam: <T>(teamId: string, fn: (team: TeamScope) => Promise<T>): Promise<T> =>
-      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId) })),
+      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId), connections: connectionsRepo(tx, teamId) })),
     /**
      * The share behind a public link: the only read without a team, limited by RLS to the link presented.
      * Null when unknown, disabled, revoked or expired: callers answer 404 to all four.
@@ -53,6 +64,21 @@ export function createDatabase(url: string, options: { max?: number } = {}) {
         const [row] = await tx.select({ id: apiTokens.id, teamId: apiTokens.teamId, userId: apiTokens.userId, scopes: apiTokens.scopes }).from(apiTokens).where(eq(apiTokens.tokenHash, tokenHash))
         return row ? { ...row, scopes: row.scopes as TokenScope[] } : null
       })
+    },
+    /** Who an OAuth access token speaks for; null when it is unknown, expired or revoked. */
+    async oauthAccess(token: string): Promise<ApiToken | null> {
+      const row = await oauthToken('access', token)
+      if (!row || row.expiresAt.getTime() <= Date.now()) return null
+      return scoped(db, { teamId: row.teamId }, tx => connectionsRepo(tx, row.teamId).grantOf(row.grantId))
+    },
+    async oauthExchange(kind: 'code' | 'refresh', token: string, proof: { clientId: string, redirectUri?: string, codeVerifier?: string }): Promise<IssuedTokens | null> {
+      const row = await oauthToken(kind, token)
+      return row && scoped(db, { teamId: row.teamId }, tx => connectionsRepo(tx, row.teamId).exchange(kind, token, row.grantId, proof))
+    },
+    /** Unknown tokens are not an error (RFC 7009). */
+    async oauthDisconnect(token: string, clientId: string): Promise<void> {
+      const row = await oauthToken('refresh', token) ?? await oauthToken('access', token)
+      if (row) await scoped(db, { teamId: row.teamId }, tx => connectionsRepo(tx, row.teamId).disconnect(row.grantId, clientId))
     },
     /** Refuses to run with a role that would silently disable row level security. */
     async assertRestrictedRole() {
@@ -80,5 +106,6 @@ export interface TeamScope {
   databases: ReturnType<typeof databasesRepo>
   shares: ReturnType<typeof sharesRepo>
   tokens: ReturnType<typeof tokensRepo>
+  connections: ReturnType<typeof connectionsRepo>
 }
 export type Database = ReturnType<typeof createDatabase>

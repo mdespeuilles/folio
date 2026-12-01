@@ -51,7 +51,9 @@
     "forbidden_role": "Only the owner and the admins of the team can do this.",
     "too_many_tokens": "A team has at most 50 tokens.",
     "collab_unavailable": "The sync server does not answer.",
-    "method_not_allowed": "This method is not accepted here."
+    "method_not_allowed": "This method is not accepted here.",
+    "oauth_invalid_client": "This connection request is not valid, or comes from a site that is not allowed.",
+    "too_many_connections": "You already have 20 connections in this team: remove one."
   },
   "auth": {
     "login": "Sign in",
@@ -720,7 +722,7 @@
   },
   "tokens": {
     "title": "MCP access",
-    "help": "A token gives a program such as Claude access to the pages and databases of this team, in your name.",
+    "help": "Connect Claude, or another program, to the pages and databases of this team. It acts on your behalf.",
     "endpoint": "Address",
     "name": "Token name",
     "namePlaceholder": "Claude on my computer",
@@ -739,6 +741,37 @@
     "revokeOf": "Revoke {name}",
     "none": "No token.",
     "revokeTitle": "Revoke “{name}”?",
-    "revokeHelp": "The program that uses it will lose its access at once."
+    "revokeHelp": "The program that uses it will lose its access at once.",
+    "connectHelp": "In Claude: Settings, Connectors, add a custom connector, then paste this address. Folio will ask for your consent.",
+    "connectCode": "In Claude Code, run this command, then /mcp to sign in:",
+    "connections": "Connections",
+    "connectionWrite": "{host} · read and write · {owner}",
+    "connectionRead": "{host} · read only · {owner}",
+    "disconnect": "Disconnect",
+    "disconnectOf": "Disconnect {name}",
+    "noConnection": "No connections.",
+    "listHelp": "For a script, or a program that cannot sign in.",
+    "disconnectTitle": "Disconnect “{name}”?"
+  },
+  "connect": {
+    "pageTitle": "Grant access",
+    "title": "{name} is asking for access to Folio",
+    "account": "You are signed in as {email}.",
+    "site": "This program belongs to {host}. Deny if you did not ask for anything.",
+    "local": "This program is on this computer. Deny if you did not ask for anything.",
+    "team": "Team",
+    "teamHelp": "The program will see nothing of the other teams.",
+    "access": "Permissions",
+    "read": "Read only",
+    "readHelp": "Search and read pages and databases.",
+    "write": "Read and write",
+    "writeHelp": "Also create and change pages and rows, on your behalf.",
+    "deny": "Deny",
+    "allow": "Allow",
+    "revokeHelp": "You can remove this access at any time: team menu, “MCP access”.",
+    "refusedTitle": "Cannot connect",
+    "backToFolio": "Go to Folio",
+    "doneTitle": "Done",
+    "doneHelp": "You can close this page and go back to the program."
   }
 }
