@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertValue, type Field, newView, normalizeValue, parseNumber, queryRows, type Row, sanitizeField, sanitizeView, summarize } from '../src/model.ts'
+import { convertValue, type Field, keepsValue, newView, normalizeValue, parseNumber, queryRows, type Row, sanitizeField, sanitizeView, summarize } from '../src/model.ts'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const field = (n: number, type: Field['type'], extra: Partial<Field> = {}): Field => ({ id: id(n), name: type, type, ...extra })
@@ -96,6 +96,25 @@ describe('query', () => {
     expect(summarize(budget, rows, 'count')).toBe(2)
     expect(summarize(budget, [], 'max')).toBeNull()
   })
+})
+
+it('tells when a change of type loses something', () => {
+  const text = { id: id(600), name: 'T', type: 'text' } as Field
+  const of = (type: Field['type'], names: string[] = []): Field => ({ ...text, type, ...(type === 'select' || type === 'multiSelect' ? { options: names.map((name, i) => ({ id: id(610 + i), name, color: 'gray' })) } : {}) })
+  const kept = (from: Field, to: Field, before: Parameters<typeof keepsValue>[0]) => keepsValue(before, convertValue(before, from, to) ?? undefined, from, to)
+  expect(kept(text, of('number'), '1 234,50 €')).toBe(true)
+  expect(kept(text, of('currency'), '12 EUR')).toBe(true)
+  expect(kept(text, of('number'), '12 pommes')).toBe(false)
+  expect(kept(text, of('date'), '2026-12-12')).toBe(true)
+  expect(kept(text, of('date'), 'demain')).toBe(false)
+  expect(kept(text, of('checkbox'), 'non')).toBe(false)
+  expect(kept(text, of('relation'), 'x')).toBe(false)
+  expect(kept(text, of('multiSelect', ['web', 'print']), 'Print, web')).toBe(true)
+  expect(kept(text, of('multiSelect', ['web']), 'web, print')).toBe(false)
+  expect(kept(of('multiSelect', ['a', 'b']), of('select', ['a', 'b']), [id(610)])).toBe(true)
+  expect(kept(of('multiSelect', ['a', 'b']), of('select', ['a', 'b']), [id(610), id(611)])).toBe(false)
+  expect(kept(of('date'), text, '2026-12-12')).toBe(true)
+  for (const empty of [undefined, '', false, []]) expect(kept(text, of('relation'), empty)).toBe(true)
 })
 
 describe('definitions received from a client', () => {

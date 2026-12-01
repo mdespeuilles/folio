@@ -73,13 +73,13 @@ test('OAuth: from the address alone, sign in, choose, work, disconnect', async (
 
   const { client, error } = await claude.connect()
   expect(error).toBeNull()
-  expect((await client.listTools()).tools).toHaveLength(10)
+  expect((await client.listTools()).tools).toHaveLength(12)
   await client.callTool({ name: 'insert_blocks', arguments: { page_id: url.split('/').pop()!, markdown: '## Écrit par OAuth' } })
   await expect(folio.editor.locator('h2')).toHaveText('Écrit par OAuth')
 
   // The access token is gone: the client renews it by itself.
   claude.saved.tokens = { ...claude.saved.tokens!, access_token: 'foa_gone' }
-  expect((await client.listTools()).tools).toHaveLength(10)
+  expect((await client.listTools()).tools).toHaveLength(12)
   expect(claude.saved.tokens.access_token).not.toBe('foa_gone')
 
   await page.getByRole('button', { name: /Changer d'équipe/ }).click()

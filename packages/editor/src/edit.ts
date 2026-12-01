@@ -159,12 +159,19 @@ export function replaceBlock(doc: JSONContent, id: string, markdown: string): JS
   })
 }
 
-export function insertBlocks(doc: JSONContent, at: { after: string } | { before: string } | 'start' | 'end', markdown: string): { doc: JSONContent, ids: string[] } {
+export type Place = { after: string } | { before: string } | 'start' | 'end'
+
+export function insertBlocks(doc: JSONContent, at: Place, markdown: string): { doc: JSONContent, ids: string[] } {
   if (!markdown.trim()) throw new EditError('The Markdown is empty: nothing to insert.')
+  return insertNodes(doc, at, parse(markdown))
+}
+
+/** The same for blocks that were not written in Markdown. */
+export function insertNodes(doc: JSONContent, at: Place, blocks: JSONContent[]): { doc: JSONContent, ids: string[] } {
   const before = new Set(blockOutline(doc).map(block => block.id))
   const next = edit(doc, (tr, root) => {
     if (at === 'start' || at === 'end') {
-      const nodes = parse(markdown).map(node => folioSchema().nodeFromJSON(node))
+      const nodes = blocks.map(node => folioSchema().nodeFromJSON(node))
       const last = root.lastChild
       // Before the empty line a page may end with.
       const blank = at === 'end' && last?.type.name === 'paragraph' && last.content.size === 0
@@ -176,7 +183,7 @@ export function insertBlocks(doc: JSONContent, at: { after: string } | { before:
     const { pos, node, parent } = locate(root, id)
     if (PARTS.has(node.type.name)) throw new EditError(`Blocks cannot be inserted next to a ${node.type.name}: use the id of a block inside or around it.`)
     const place = 'after' in at ? pos + node.nodeSize : pos
-    replaceExactly(tr, place, place, fit(parse(markdown), node), parent, indexOf(root, pos) + ('after' in at ? 1 : 0), 0)
+    replaceExactly(tr, place, place, fit(blocks, node), parent, indexOf(root, pos) + ('after' in at ? 1 : 0), 0)
   })
   return { doc: next, ids: blockOutline(next).filter(block => !before.has(block.id) && (block.parent === null || before.has(block.parent))).map(block => block.id) }
 }

@@ -46,6 +46,13 @@ test('MCP: create a token, work from a program while the page is open, revoke', 
   await call('upsert_rows', { database_id: databases[0].id, rows: [{ values: { Nom: 'Ligne de Claude', Statut: 'À faire' } }] })
   await expect(folio.editor.locator('td[role="gridcell"]').first()).toHaveText('Ligne de Claude')
 
+  // A database made by the program shows up in the open page, and follows its changes.
+  const made = await call('create_database', { page_id: id, title: 'Base de Claude', position: 'start', fields: [{ name: 'Sujet', type: 'text' }] })
+  const block = folio.editor.locator('> *').first()
+  await expect(block.getByRole('grid')).toBeVisible()
+  await call('update_database', { database_id: made.id, add_fields: [{ name: 'Priorité', type: 'select', options: ['Haute'] }] })
+  await expect(block.getByRole('grid')).toContainText('Priorité')
+
   // Ctrl K finds the row, and opens it.
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: /^Rechercher/ }).click()
   await page.getByRole('dialog', { name: 'Rechercher' }).getByRole('combobox').fill('ligne claude')

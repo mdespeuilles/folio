@@ -140,6 +140,22 @@ export function convertValue(value: CellValue | undefined, from: Field, to: Fiel
   }
 }
 
+/** False when a change of type would lose something of a value. `to` has the options the change created. */
+export function keepsValue(before: CellValue | undefined, after: CellValue | undefined, from: Field, to: Field): boolean {
+  if (isEmpty(before) || from.type === to.type) return true
+  if (isEmpty(after)) return false
+  const names = (field: Field, value: CellValue) => [value].flat().map(id => field.options?.find(option => option.id === id)?.name ?? '')
+  const isSelect = (field: Field) => field.type === 'select' || field.type === 'multiSelect'
+  if (isSelect(to)) {
+    const read = isSelect(from) ? names(from, before!) : to.type === 'select' ? [String(before)] : String(before).split(',')
+    const clean = (list: string[]) => [...new Set(list.map(name => name.trim().toLowerCase()).filter(Boolean))].sort().join('\n')
+    return clean(read) === clean(names(to, after!))
+  }
+  // "12 apples" would become 12.
+  if ((to.type === 'number' || to.type === 'currency') && typeof before !== 'number') return !/[^\s\d.,'’+-]/u.test(String(before).replace(/[€$£]|\b(?:EUR|USD|GBP|CHF|CAD|JPY)\b/g, ''))
+  return true
+}
+
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 const isEmpty = (value: CellValue | undefined) => value === undefined || value === '' || value === false || (Array.isArray(value) && !value.length)
 

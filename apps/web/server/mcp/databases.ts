@@ -1,7 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { DatabaseContent } from '@folio/db'
-import { type CellValue, type Field, FILTER_OPERATORS, type Filter, type FilterOperator, LIMITS, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type Sort } from '@folio/db/model'
+import { deriveContent, insertNodes, type Place, writeDocument } from '@folio/editor'
+import type { JSONContent } from '@tiptap/core'
+import { type CellValue, CURRENCIES, type Field, FIELD_TYPES, type FieldOption, FILTER_OPERATORS, type Filter, type FilterOperator, keepsValue, LIMITS, newView, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type Sort } from '@folio/db/model'
 import { z } from 'zod'
+import en from '../../i18n/locales/en.json'
+import fr from '../../i18n/locales/fr.json'
 import { databaseUrl, type McpContext, pageUrl, ToolError } from './context.ts'
 import { answer } from './tools.ts'
 
@@ -9,6 +13,23 @@ const id = z.uuid().describe('Id given by another tool')
 const scalar = z.union([z.string().max(LIMITS.text), z.number(), z.boolean(), z.null()])
 const value = z.union([scalar, z.array(z.string().max(300)).max(LIMITS.relations)])
 const MAX_ROWS = 100
+
+const name = z.string().trim().min(1).max(LIMITS.name)
+const optionNames = z.array(name).max(LIMITS.options)
+const newField = z.object({
+  name,
+  type: z.enum(FIELD_TYPES),
+  options: optionNames.optional().describe('Names of the options (select and multiSelect)'),
+  currency: z.enum(CURRENCIES).optional().describe('Only for currency, EUR by default'),
+})
+const changedField = z.object({
+  field: z.string().max(100).describe('Name or id of the field'),
+  name: name.optional().describe('New name'),
+  type: z.enum(FIELD_TYPES).optional().describe('New type'),
+  add_options: optionNames.optional().describe('Options to add to those of the field'),
+  currency: z.enum(CURRENCIES).optional(),
+})
+const plain = (text: string) => text.replaceAll('\u0000', '')
 
 type PageRef = { id: string, title: string }
 
@@ -70,6 +91,28 @@ function showValue(field: Field, stored: CellValue | undefined, pages: Map<strin
 const showRow = (fields: Field[], row: Row, pages: Map<string, string>) => ({
   id: row.id, values: Object.fromEntries(fields.map(field => [fields.filter(other => sameName(other.name, field.name)).length > 1 ? field.id : field.name || field.id, showValue(field, row.values[field.id], pages)])),
 })
+/** Known names are kept as they are, the others are added. */
+function withOptions(options: FieldOption[], names: string[]): FieldOption[] {
+  const out = [...options]
+  for (const given of names.map(plain)) {
+    if (!out.some(option => sameName(option.name, given))) out.push({ id: crypto.randomUUID(), name: given, color: OPTION_COLORS[out.length % OPTION_COLORS.length]! })
+  }
+  if (out.length > LIMITS.options) throw new ToolError(`A field takes ${LIMITS.options} options at most.`)
+  return out
+}
+/** Nothing that was asked is silently left out. */
+function buildField(id: string, title: string, type: Field['type'], options: FieldOption[] | undefined, currency: string | undefined): Field {
+  const selecting = type === 'select' || type === 'multiSelect'
+  if (options && !selecting) throw new ToolError(`“${title}” (${type}) takes no options.`)
+  if (currency && type !== 'currency') throw new ToolError(`“${title}” (${type}) takes no currency.`)
+  return { id, name: plain(title), type, ...(selecting ? { options: options ?? [] } : {}), ...(currency ? { currency } : {}) }
+}
+/** Fields are addressed by name: two of them never get the same one from here. */
+function checkNames(names: string[], all: string[]) {
+  for (const given of names) if (!plain(given).trim() || all.filter(other => sameName(other, given)).length > 1) throw new ToolError(`Each field needs its own name: “${given}”.`)
+}
+const createField = (input: z.infer<typeof newField>) => buildField(crypto.randomUUID(), input.name, input.type, input.options && withOptions([], input.options), input.currency)
+
 const showField = ({ id: fieldId, name, type, options, currency }: Field) => ({ id: fieldId, name, type, ...(options ? { options: options.map(option => option.name) } : {}), ...(currency ? { currency } : {}) })
 
 export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
@@ -183,5 +226,101 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
     // Open tabs are told; they would otherwise see it at the next focus.
     await withLiveDocument(ctx, result.pageId, ({ notify }) => notify(`database-changed:${input.database_id}`)).catch(() => {})
     return { rows: result.rows }
+  }))
+
+  server.registerTool('create_database', {
+    title: 'Create a database',
+    description: 'Creates a database in a page, with its fields and a table view, and shows it there as a block: after or before a block, or at the start or the end of the page (default: the end). The first field is the title of the rows: always a text. Add the rows with upsert_rows.',
+    inputSchema: {
+      page_id: id,
+      title: z.string().max(300),
+      fields: z.array(newField).min(1).max(LIMITS.fields),
+      icon: z.enum(PAGE_ICON_NAMES).optional(),
+      color: z.enum(PAGE_COLOR_NAMES).optional(),
+      after_block_id: id.optional(), before_block_id: id.optional(), position: z.enum(['start', 'end']).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  }, answer(async ({ page_id: pageId, title: givenTitle, fields: given, icon, color, after_block_id: after, before_block_id: before, position }) => {
+    if ([after, before, position].filter(Boolean).length > 1) throw new ToolError('Give only one of after_block_id, before_block_id and position.')
+    if (given[0]!.type !== 'text') throw new ToolError('The first field is the title of the rows: it must be a text.')
+    const names = given.map(field => field.name)
+    checkNames(names, names)
+    const place: Place = after ? { after } : before ? { before } : position ?? 'end'
+    const title = plain(givenTitle)
+    const databaseId = crypto.randomUUID()
+    const block = { type: 'database', attrs: { databaseId, label: title || null } }
+    const fields = given.map(createField)
+    await ctx.withTeam(({ pages }) => pages.getLive(pageId))
+    const locale = (await useDatabase().accounts.getUser(ctx.userId))?.locale
+    const view = newView(crypto.randomUUID(), (locale === 'en' ? en : fr).database.views.table, 'table')
+
+    // The database and the document are not saved together: the database comes first, so that open tabs find it, and goes if the block cannot be placed.
+    let created = false
+    try {
+      return await withLiveDocument(ctx, pageId, async ({ doc }) => {
+        const insert = () => insertNodes(deriveContent(doc).contentJson as JSONContent, place, [block])
+        insert()
+        await ctx.withTeam(({ databases }) => databases.create({ id: databaseId, pageId, title, icon, color, fields, views: [view] }))
+        created = true
+        // Computed again: the page may have changed meanwhile.
+        const { doc: next, ids } = insert()
+        writeDocument(doc, next)
+        return { id: databaseId, title, url: databaseUrl(ctx, databaseId), page_id: pageId, block_id: ids.at(-1), fields: fields.map(showField), views: [{ id: view.id, name: view.name, type: view.type }] }
+      })
+    }
+    catch (error) {
+      if (created) {
+        await ctx.withTeam(async ({ databases }) => {
+          // Someone may already have written in it: the block did reach the page.
+          if (!(await databases.get(databaseId)).rows.length) await databases.remove(databaseId)
+        }).catch(cause => console.error('[mcp] a database without its block was left', databaseId, cause))
+      }
+      throw error
+    }
+  }))
+
+  server.registerTool('update_database', {
+    title: 'Change a database',
+    description: 'Renames a database, adds fields, or changes fields (name, type, currency, more options). Nothing is deleted: a change of type that would lose values is refused, and fields, options and databases are removed by people, in Folio. All changes are made, or none.',
+    inputSchema: {
+      database_id: id,
+      title: z.string().max(300).optional(),
+      add_fields: z.array(newField).min(1).max(LIMITS.fields).optional(),
+      update_fields: z.array(changedField).min(1).max(LIMITS.fields).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  }, answer(async ({ database_id: databaseId, title, add_fields: added = [], update_fields: changed = [] }) => {
+    if (title === undefined && !added.length && !changed.length) throw new ToolError('Give a title, add_fields or update_fields.')
+    const result = await ctx.withTeam(async ({ databases }) => {
+      // Also takes the lock: nobody changes the fields between this reading and the writing.
+      await databases.update(databaseId, title === undefined ? {} : { title: plain(title) })
+      const database = await databases.get(databaseId)
+      const targets = changed.map(change => ({ change, field: fieldOf(database.fields, change.field) }))
+      if (new Set(targets.map(({ field }) => field.id)).size !== targets.length) throw new ToolError('Each field can only be changed once per call.')
+      const renamed = (field: Field) => targets.find(target => target.field.id === field.id)?.change.name ?? field.name
+      checkNames([...changed.flatMap(change => change.name ?? []), ...added.map(field => field.name)], [...database.fields.map(renamed), ...added.map(field => field.name)])
+
+      for (const { change, field } of targets) {
+        const type = change.type ?? field.type
+        const selecting = (kind: Field['type']) => kind === 'select' || kind === 'multiSelect'
+        if (field.id === database.fields[0]!.id && type !== 'text') throw new ToolError(`“${field.name}” is the title of the rows: it stays a text.`)
+        if (selecting(field.type) && !selecting(type)) throw new ToolError(`“${field.name}” cannot become ${type}: its options would be deleted.`)
+        if (type !== field.type && database.views.some(view => view.filter.conditions.some(condition => condition.fieldId === field.id))) throw new ToolError(`A view filters on “${field.name}”: its type cannot be changed here.`)
+        const options = change.add_options ? withOptions(selecting(type) ? field.options ?? [] : [], change.add_options) : selecting(type) ? field.options : undefined
+        const currency = change.currency ?? (type === 'currency' ? field.currency : undefined)
+        const next = buildField(field.id, change.name ?? field.name, type, options, currency)
+        await databases.putField(databaseId, type === 'relation' && field.rootPageId ? { ...next, rootPageId: field.rootPageId } : next)
+        if (type === field.type) continue
+        const after = await databases.get(databaseId)
+        const stored = after.fields.find(item => item.id === field.id)!
+        const values = new Map(after.rows.map(row => [row.id, row.values[field.id]]))
+        const lost = database.rows.filter(row => !keepsValue(row.values[field.id], values.get(row.id), field, stored)).length
+        if (lost) throw new ToolError(`Nothing was changed: “${field.name}” cannot become ${type} without losing the value of ${lost} row(s). Change these values first, or add a new field.`)
+      }
+      for (const field of added) await databases.putField(databaseId, createField(field))
+      return databases.get(databaseId)
+    })
+    await withLiveDocument(ctx, result.pageId, ({ notify }) => notify(`database-changed:${databaseId}`)).catch(() => {})
+    return { id: result.id, title: result.title, url: databaseUrl(ctx, databaseId), fields: result.fields.map(showField) }
   }))
 }

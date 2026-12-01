@@ -77,7 +77,7 @@ afterAll(async () => {
 })
 
 const READ_TOOLS = ['get_page', 'list_databases', 'query_database', 'search_pages']
-const WRITE_TOOLS = ['create_page', 'delete_block', 'insert_blocks', 'update_block', 'update_page', 'upsert_rows']
+const WRITE_TOOLS = ['create_database', 'create_page', 'delete_block', 'insert_blocks', 'update_block', 'update_database', 'update_page', 'upsert_rows']
 
 describe('access', () => {
   const post = (headers: Record<string, string>, body: unknown = { jsonrpc: '2.0', id: 1, method: 'tools/list' }) => fetch(`${baseUrl}/mcp`, {
@@ -163,6 +163,8 @@ describe('isolation: a token of team A and the data of team B', () => {
     list_databases: {},
     query_database: { database_id: baseB },
     upsert_rows: { database_id: baseB, rows: [{ id: rowB, values: { Nom: 'pirate' } }] },
+    create_database: { page_id: pageB, title: 'pirate', fields: [{ name: 'Nom', type: 'text' }] },
+    update_database: { database_id: baseB, title: 'pirate', add_fields: [{ name: 'pirate', type: 'text' }], update_fields: [{ field: 'Statut', name: 'pirate' }] },
   })
   it('covers every tool', async () => {
     expect(Object.keys(attempts()).sort()).toEqual((await clientA.listTools()).tools.map(tool => tool.name).sort())
@@ -182,9 +184,16 @@ describe('isolation: a token of team A and the data of team B', () => {
       ['upsert_rows', { database_id: baseA, rows: [{ values: { Nom: 'x', Client: 'Secret de B' } }] }],
       ['upsert_rows', { database_id: baseA, rows: [{ id: rowB, values: { Nom: 'x' } }] }],
       ['update_block', { page_id: homeA, block_id: blockB, markdown: 'x' }],
+      ['create_database', { page_id: homeA, title: 'x', after_block_id: blockB, fields: [{ name: 'Nom', type: 'text' }] }],
+      ['update_database', { database_id: baseA, update_fields: [{ field: 'Client', type: 'text', add_options: ['x'] }] }],
     ] as const) expect((await call(clientA, name, args)).error, JSON.stringify(args)).toBe(true)
     expect((await ok('query_database', { database_id: baseA })).total).toBe(0)
     expect((await b.request('GET', b.api(`/pages/${pageB}`))).data.title).toBe('Secret de B')
+    expect((await ok('list_databases')).databases.map((item: { id: string }) => item.id)).toEqual([baseA])
+    const secret = (await b.request('GET', b.api('/databases'))).data
+    expect(secret.map((item: { id: string, title: string }) => [item.id, item.title])).toEqual([[baseB, 'Base secrète']])
+    const { fields } = (await b.request('GET', b.api(`/databases/${baseB}`))).data
+    expect(fields.map((field: { name: string }) => field.name)).toEqual(['Nom', 'Statut', 'Budget', 'Échéance', 'Client', 'Tags', 'Fait'])
     expect((await b.request('GET', b.api(`/databases/${baseB}`))).data.rows).toMatchObject([{ id: rowB, values: { [F.name]: 'Ligne secrète' } }])
     const content = await database.withTeam(b.team.id, t => t.pages.contentJson(pageB))
     expect(JSON.stringify(content)).toContain('Contenu secret')
@@ -192,7 +201,7 @@ describe('isolation: a token of team A and the data of team B', () => {
   it('a trashed page looks like an unknown one', async () => {
     const { id } = await ok('create_page', { title: 'Jetée', markdown: 'x' })
     await a.request('DELETE', a.api(`/pages/${id}`))
-    for (const [name, args] of [['get_page', { page_id: id }], ['update_page', { page_id: id, markdown: 'x' }], ['insert_blocks', { page_id: id, markdown: 'x' }], ['create_page', { title: 'x', parent_id: id }]] as const) expect(await call(clientA, name, args)).toMatchObject({ error: true, text: 'Not found.' })
+    for (const [name, args] of [['get_page', { page_id: id }], ['update_page', { page_id: id, markdown: 'x' }], ['insert_blocks', { page_id: id, markdown: 'x' }], ['create_page', { title: 'x', parent_id: id }], ['create_database', { page_id: id, title: 'x', fields: [{ name: 'Nom', type: 'text' }] }]] as const) expect(await call(clientA, name, args)).toMatchObject({ error: true, text: 'Not found.' })
   })
 })
 
@@ -333,5 +342,82 @@ describe('databases', () => {
     expect((await call(clientA, 'upsert_rows', { database_id: baseA, rows: [{ values: { Nom: 'x' } }] })).error).toBe(true)
     await a.request('POST', a.api(`/trash/${homeA}/restore`))
     expect(await search('refonte')).toHaveLength(1)
+  })
+})
+
+describe('database structure', () => {
+  const text = (name: string) => ({ name, type: 'text' })
+  const refused = async (name: string, args: object, message: string) => {
+    const result = await call(clientA, name, args)
+    expect([result.error, result.text.includes(message)], result.text).toEqual([true, true])
+  }
+  const count = async () => (await ok('list_databases')).databases.length as number
+
+  it('creates a database where asked, ready for rows', async () => {
+    const { id } = await ok('create_page', { title: 'Suivi', markdown: 'un\n\ndeux' })
+    const first = (await ok('get_page', { page_id: id, nested_ids: true })).blocks[0].id
+    const made = await ok('create_database', {
+      page_id: id, title: 'Clients', icon: 'rocket', after_block_id: first,
+      fields: [text('Nom'), { name: 'Statut', type: 'select', options: ['Prospect', 'Actif', 'actif'] }, { name: 'Montant', type: 'currency', currency: 'CHF' }, { name: 'Page', type: 'relation' }],
+    })
+    expect(made).toMatchObject({ title: 'Clients', page_id: id, url: `${baseUrl}/t/${a.team.slug}/d/${made.id}`, views: [{ name: 'Tableau', type: 'table' }] })
+    expect(made.fields).toMatchObject([{ name: 'Nom', type: 'text' }, { options: ['Prospect', 'Actif'] }, { currency: 'CHF' }, { type: 'relation' }])
+    const page = await ok('get_page', { page_id: id })
+    expect(page.markdown).toContain(`<!-- id: ${made.block_id} -->\n[Clients](folio-database:${made.id} "folio:database")`)
+    expect(page.markdown.indexOf('un')).toBeLessThan(page.markdown.indexOf('folio-database'))
+    expect(page.markdown.indexOf('folio-database')).toBeLessThan(page.markdown.indexOf('deux'))
+    const { rows } = await ok('upsert_rows', { database_id: made.id, rows: [{ values: { Nom: 'Durand', Statut: 'actif', Montant: '12,50', Page: 'Suivi' } }] })
+    expect(rows[0].values).toEqual({ Nom: 'Durand', Statut: 'Actif', Montant: 12.5, Page: [{ id, title: 'Suivi' }] })
+  })
+
+  it('refuses without leaving a database behind', async () => {
+    const before = await count()
+    const base = { page_id: homeA, title: 'x' }
+    await refused('create_database', { ...base, fields: [text('Nom')], after_block_id: crypto.randomUUID() }, 'No block')
+    await refused('create_database', { ...base, fields: [text('Nom')], after_block_id: crypto.randomUUID(), position: 'end' }, 'only one')
+    await refused('create_database', { ...base, fields: [{ name: 'Nom', type: 'date' }] }, 'must be a text')
+    await refused('create_database', { ...base, fields: [text('Nom'), text('nom ')] }, 'own name')
+    await refused('create_database', { ...base, fields: [text('Nom'), { name: 'D', type: 'date', options: ['x'] }] }, 'no options')
+    await refused('create_database', { ...base, fields: [text('Nom'), { name: 'D', type: 'number', currency: 'EUR' }] }, 'no currency')
+    for (const fields of [[], [text(' ')], [text('\u0000')], [{ name: 'x', type: 'nope' }], Array.from({ length: 51 }, (_, i) => text(`f${i}`))]) expect((await call(clientA, 'create_database', { ...base, fields })).error).toBe(true)
+    expect(await count()).toBe(before)
+  })
+
+  it('renames, adds and changes fields, and keeps the values', async () => {
+    const { id } = await ok('create_page', { title: 'Structure' })
+    const made = await ok('create_database', { page_id: id, title: 'S', fields: [text('Nom'), text('Prix'), text('Étiquettes'), { name: 'Statut', type: 'select', options: ['A'] }] })
+    await ok('upsert_rows', { database_id: made.id, rows: [{ values: { Nom: 'un', Prix: '12,50 €', Étiquettes: 'web, print', Statut: 'A' } }, { values: { Nom: 'deux' } }] })
+    const changed = await ok('update_database', {
+      database_id: made.id, title: 'Structure 2', add_fields: [{ name: 'Fait', type: 'checkbox' }],
+      update_fields: [{ field: 'prix', name: 'Tarif', type: 'currency' }, { field: 'Étiquettes', type: 'multiSelect' }, { field: 'Statut', type: 'multiSelect', add_options: ['a', 'B'] }],
+    })
+    expect(changed.title).toBe('Structure 2')
+    expect(changed.fields.map((field: { name: string, type: string }) => [field.name, field.type])).toEqual([['Nom', 'text'], ['Tarif', 'currency'], ['Étiquettes', 'multiSelect'], ['Statut', 'multiSelect'], ['Fait', 'checkbox']])
+    expect(changed.fields.map((field: { id: string }) => field.id).slice(0, 4)).toEqual(made.fields.map((field: { id: string }) => field.id))
+    expect(changed.fields[3].options).toEqual(['A', 'B'])
+    expect((await ok('query_database', { database_id: made.id })).rows[0].values).toEqual({ Nom: 'un', Tarif: 12.5, Étiquettes: ['web', 'print'], Statut: ['A'], Fait: false })
+  })
+
+  it('changes everything or nothing, and never loses a value', async () => {
+    const { id } = await ok('create_page', { title: 'Pertes' })
+    const made = await ok('create_database', { page_id: id, title: 'P', fields: [text('Nom'), text('Note'), { name: 'Statut', type: 'select', options: ['A'] }] })
+    await ok('upsert_rows', { database_id: made.id, rows: [{ values: { Nom: 'un', Note: '12 pommes', Statut: 'A' } }] })
+    const update = (args: object) => ({ database_id: made.id, title: 'changé', add_fields: [text('Ajouté')], ...args })
+    const read = async () => (await a.request('GET', a.api(`/databases/${made.id}`))).data
+    const before = await read()
+    for (const type of ['number', 'date', 'relation', 'checkbox']) await refused('update_database', update({ update_fields: [{ field: 'Note', type }] }), 'without losing')
+    await refused('update_database', update({ update_fields: [{ field: 'Nom', type: 'number' }] }), 'stays a text')
+    await refused('update_database', update({ update_fields: [{ field: 'Statut', type: 'text' }] }), 'options would be deleted')
+    await refused('update_database', update({ update_fields: [{ field: 'Note', name: 'nom' }] }), 'own name')
+    await refused('update_database', update({ update_fields: [{ field: 'Note', name: 'Ajouté' }] }), 'own name')
+    await refused('update_database', update({ update_fields: [{ field: 'Note', name: 'a' }, { field: 'note', name: 'b' }] }), 'once per call')
+    await refused('update_database', update({ update_fields: [{ field: 'Nope', name: 'a' }] }), 'No field')
+    await refused('update_database', { database_id: made.id }, 'Give a title')
+    const view = { ...before.views[0], filter: { match: 'all', conditions: [{ id: crypto.randomUUID(), fieldId: before.fields[2].id, operator: 'isNot', value: before.fields[2].options[0].id }] } }
+    await a.request('PUT', a.api(`/databases/${made.id}/views/${view.id}`), { view })
+    await refused('update_database', update({ update_fields: [{ field: 'Statut', type: 'multiSelect' }] }), 'filters on')
+    expect(await read()).toEqual({ ...before, views: [view] })
+    await a.request('DELETE', a.api(`/pages/${id}`))
+    expect((await call(clientA, 'update_database', update({}))).error).toBe(true)
   })
 })

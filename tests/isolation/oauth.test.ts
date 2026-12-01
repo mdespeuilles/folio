@@ -132,7 +132,7 @@ describe('tokens', () => {
   it('reach the chosen team, and no other', async () => {
     const tokens = await connect(a)
     expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'read write' })
-    expect((await mcp(tokens.access_token)).data.result.tools).toHaveLength(10)
+    expect((await mcp(tokens.access_token)).data.result.tools).toHaveLength(12)
     const made = await tool(tokens.access_token, 'create_page', { title: 'Par OAuth' })
     expect(made.isError).toBeFalsy()
     expect((await tool(tokens.access_token, 'search_pages', { query: 'Secret de B' })).content[0].text).not.toContain(pageB)

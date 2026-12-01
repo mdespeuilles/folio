@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
-import { annotatedMarkdown, blockOutline, contentFromJson, deleteBlock, deriveContent, EditError, folioSchema, importedContent, insertBlocks, jsonToMarkdown, markdownToJson, replaceBlock, replaceDocument, writeDocument } from '../src/index.ts'
+import { annotatedMarkdown, blockOutline, contentFromJson, deleteBlock, deriveContent, EditError, folioSchema, importedContent, insertBlocks, insertNodes, jsonToMarkdown, markdownToJson, replaceBlock, replaceDocument, writeDocument } from '../src/index.ts'
 
 // No DOM here, on purpose: this is how the server reads Markdown.
 const page = (md: string) => importedContent(markdownToJson(md))
@@ -87,6 +87,15 @@ describe('one block', () => {
     expect(added).toEqual(ids(next).slice(1, 3))
     expect(md(valid(insertBlocks(open, 'start', 'zéro').doc)).startsWith('zéro')).toBe(true)
     expect(valid(insertBlocks({ type: 'doc', content: [{ type: 'paragraph', attrs: { id: crypto.randomUUID() } }] }, 'end', 'seul').doc).content).toHaveLength(1)
+  })
+  it('a block that is not Markdown', () => {
+    const databaseId = crypto.randomUUID()
+    const block = { type: 'database', attrs: { databaseId, label: 'Projets' } }
+    const open = page('un\n\n- a')
+    const { doc: next, ids: added } = insertNodes(open, { after: ids(open)[0]! }, [block])
+    expect(valid(next).content!.map(node => node.type)).toEqual(['paragraph', 'database', 'bulletList'])
+    expect(next.content![1]!.attrs).toMatchObject({ id: added[0], databaseId })
+    expect(() => insertNodes(open, { after: crypto.randomUUID() }, [block])).toThrow(EditError)
   })
   it('deletion leaves nothing empty behind', () => {
     let next = valid(deleteBlock(doc, find(doc, 'a', 'listItem')))

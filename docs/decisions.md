@@ -154,6 +154,8 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - `update_page` garde l'id des blocs inchangés, et de ceux que précède leur commentaire `<!-- id: … -->`. Couleurs et icônes, que le Markdown ne sait pas dire, sont conservées.
 - Un bloc qui ne tient pas à sa place est refusé avec une explication : ProseMirror n'a jamais le droit de déplacer autre chose.
 - `upsert_rows` écrit toutes les lignes, ou aucune. Les options inconnues sont refusées, sauf `create_options`.
+- `create_database` crée la base (première colonne texte, une vue tableau nommée dans la langue de la personne), puis place son bloc par le document Yjs. Les deux ne sont pas dans la même transaction : la base d'abord, pour que les onglets la trouvent ; si le bloc ne peut pas être placé, elle est retirée, sauf si quelqu'un y a déjà écrit. Si la connexion se coupe juste après l'envoi, un bloc peut rester sans sa base.
+- `update_database` renomme, ajoute et modifie des champs, tout ou rien, et ne supprime rien. Sont refusés : un changement de type qui perdrait une valeur ou une liste d'options, ou qui toucherait un champ filtré par une vue (le filtre décide aussi de ce qu'une page publique montre).
 - Le Markdown est lu sans DOM : les couleurs en ligne sont reconnues, tout autre HTML reste du texte (limite de l'étape 1 levée).
 
 ### Recherche dans les lignes

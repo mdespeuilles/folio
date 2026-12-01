@@ -140,6 +140,7 @@ Rôles (point de départ) : `owner` gère l'équipe et la facturation éventuell
   - `update_page` (remplacement complet en Markdown) ;
   - `update_block` / `insert_blocks` / `delete_block` (par id de bloc) ;
   - `list_databases` ;
+  - `create_database` / `update_database` (sans suppression) ;
   - `query_database` ;
   - `upsert_rows`.
 - Les écritures passent par le document Yjs, via le serveur collab ou une connexion directe Hocuspocus, pour rester synchronisées avec les onglets ouverts.
