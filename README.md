@@ -37,4 +37,4 @@ cp docker/.env.example docker/.env   # puis le remplir
 docker compose --env-file docker/.env -f docker/compose.yml up -d --build
 ```
 
-Le reverse proxy route trois adresses : l'app (3000), la collab en WebSocket (3001) et l'API S3 (9000). Après la création de votre compte, passez `REGISTRATION_ENABLED` à `false` et relancez.
+Le reverse proxy route trois adresses : l'app (28300), la collab en WebSocket (28301) et l'API S3 (28390). Ces ports se changent dans `docker/.env`. Après la création de votre compte, passez `REGISTRATION_ENABLED` à `false` et relancez.
