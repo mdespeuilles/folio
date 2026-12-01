@@ -38,3 +38,23 @@ docker compose --env-file docker/.env -f docker/compose.yml up -d --build
 ```
 
 Le reverse proxy route trois adresses : l'app (28300), la collab en WebSocket (28301) et l'API S3 (28390). Ces ports se changent dans `docker/.env`. Après la création de votre compte, passez `REGISTRATION_ENABLED` à `false` et relancez.
+
+### Mise à jour
+
+```sh
+docker/update.sh            # dernière version de main
+docker/update.sh <commit>   # une version précise, y compris plus ancienne
+```
+
+Le script sauvegarde la base dans `~/folio-backups`, construit la nouvelle version pendant que l'actuelle tourne, puis la remplace. Les images et fichiers (volume `s3`) ne sont pas dans la sauvegarde. Les anciennes sauvegardes ne sont jamais supprimées.
+
+Retour en arrière : `docker/update.sh <commit précédent>`. Si la mise à jour avait changé la base, restaurer d'abord la sauvegarde (les modifications faites depuis sont mises de côté dans `folio_old`) :
+
+```sh
+alias folio='docker compose --env-file docker/.env -f docker/compose.yml'
+folio stop web collab
+folio exec -T db createdb -U folio_owner folio_restored
+folio exec -T db pg_restore -U folio_owner -d folio_restored --exit-on-error < ~/folio-backups/<sauvegarde>.dump
+folio exec -T db psql -U folio_owner -d postgres -c 'alter database folio rename to folio_old' -c 'alter database folio_restored rename to folio'
+docker/update.sh <commit précédent>   # ou, si le code reste le même : folio up -d
+```
