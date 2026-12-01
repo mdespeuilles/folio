@@ -3,6 +3,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
 import { initProseMirrorDoc, updateYFragment } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
+import { MAX_COLUMNS } from './extensions/columns.ts'
 import { importedContent } from './import.ts'
 import { jsonToMarkdown, markdownToJson } from './markdown.ts'
 import { BLOCK_TYPES, folioSchema } from './schema.ts'
@@ -41,17 +42,47 @@ export function blockOutline(doc: JSONContent): BlockOutline[] {
   return out
 }
 
-const parse = (markdown: string): JSONContent[] => importedContent(markdownToJson(markdown)).content ?? []
+const COLUMN_MARK = /<!--\s*\/?columns?\b[^>]*-->/i
+const COLUMNS_HELP = 'Columns are written: <!-- columns -->, then <!-- column --> before the content of each one, then <!-- /columns -->; each comment alone on its line, without id comments inside.'
+
+/** Lines of Markdown, and whether each one is code. */
+function* lines(markdown: string): Generator<{ line: string, code: boolean }> {
+  let fence = ''
+  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    const code = !!fence
+    if (mark && !fence) fence = mark
+    else if (mark && fence && mark[0] === fence[0] && mark.length >= fence.length && /^ {0,3}[`~]+\s*$/.test(line)) fence = ''
+    yield { line, code }
+  }
+}
+
+/** Columns that were not understood stay as text: refused rather than shown as comments. */
+function parse(markdown: string): JSONContent[] {
+  const content = importedContent(markdownToJson(markdown)).content ?? []
+  // Alone on its line and not escaped: a text about columns is not one.
+  if ([...lines(markdown)].some(({ line, code }) => !code && COLUMN_MARK.exec(line)?.[0] === line.trim())) {
+    const left = (node: JSONContent): boolean => node.type === 'paragraph' ? COLUMN_MARK.test(jsonToText({ type: 'doc', content: [node] })) : !!node.content?.some(left)
+    if (content.some(left)) throw new EditError(COLUMNS_HELP)
+  }
+  return content
+}
+
+/** The same limits as the interface, for new rows only: an imported page may already have others. */
+function limitColumns(nodes: JSONContent[]): JSONContent[] {
+  for (const node of nodes) {
+    const count = node.content?.length ?? 0
+    if (node.type === 'columns' && (count < 2 || count > MAX_COLUMNS)) throw new EditError(`A row has 2 to ${MAX_COLUMNS} columns, this one has ${count}.`)
+    limitColumns(node.content ?? [])
+  }
+  return nodes
+}
 
 /** Splits on id comments, outside of code blocks. */
 function segments(markdown: string): { id: string | null, text: string }[] {
   const out: { id: string | null, lines: string[] }[] = [{ id: null, lines: [] }]
-  let fence = ''
-  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
-    if (mark && !fence) fence = mark
-    else if (mark && fence && mark[0] === fence[0] && mark.length >= fence.length && /^ {0,3}[`~]+\s*$/.test(line)) fence = ''
-    const id = fence ? undefined : ID_COMMENT.exec(line)?.[1]
+  for (const { line, code } of lines(markdown)) {
+    const id = code ? undefined : ID_COMMENT.exec(line)?.[1]
     if (id) out.push({ id, lines: [] })
     else out.at(-1)!.lines.push(line)
   }
@@ -82,8 +113,8 @@ export function replaceDocument(doc: JSONContent, markdown: string): JSONContent
   }
   const content = named.flatMap(({ previous, nodes }) => nodes.map((node, index) => {
     const text = blockMarkdown(node)
-    if (previous && index === 0) return blockMarkdown(previous) === text ? previous : keepAttributes(node, previous)
-    return same.get(text)?.shift() ?? node
+    if (previous && index === 0) return blockMarkdown(previous) === text ? previous : keepAttributes(limitColumns([node])[0]!, previous)
+    return same.get(text)?.shift() ?? limitColumns([node])[0]!
   }))
   const next = { type: 'doc', content: content.length ? content : [{ type: 'paragraph', attrs: { id: crypto.randomUUID() } }] }
   return checked(next)
@@ -153,7 +184,7 @@ export function replaceBlock(doc: JSONContent, id: string, markdown: string): JS
     const { pos, node, parent } = locate(root, id)
     if (PARTS.has(node.type.name)) throw new EditError(`A ${node.type.name} cannot be replaced on its own: update the block that contains it.`)
     if (!markdown.trim()) throw new EditError('The Markdown is empty: use delete_block to remove a block.')
-    const nodes = fit(parse(markdown), node)
+    const nodes = fit(limitColumns(parse(markdown)), node)
     const first = folioSchema().nodeFromJSON(keepAttributes(nodes[0]!.toJSON() as JSONContent, node.toJSON() as JSONContent))
     replaceExactly(tr, pos, pos + node.nodeSize, [first, ...nodes.slice(1)], parent, indexOf(root, pos), 1)
   })
@@ -163,7 +194,7 @@ export type Place = { after: string } | { before: string } | 'start' | 'end'
 
 export function insertBlocks(doc: JSONContent, at: Place, markdown: string): { doc: JSONContent, ids: string[] } {
   if (!markdown.trim()) throw new EditError('The Markdown is empty: nothing to insert.')
-  return insertNodes(doc, at, parse(markdown))
+  return insertNodes(doc, at, limitColumns(parse(markdown)))
 }
 
 /** The same for blocks that were not written in Markdown. */

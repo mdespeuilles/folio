@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
-import { annotatedMarkdown, blockOutline, contentFromJson, deleteBlock, deriveContent, EditError, folioSchema, importedContent, insertBlocks, insertNodes, jsonToMarkdown, markdownToJson, replaceBlock, replaceDocument, writeDocument } from '../src/index.ts'
+import { annotatedMarkdown, blockOutline, contentFromJson, deleteBlock, deriveContent, EditError, folioSchema, importedContent, insertBlocks, insertNodes, jsonToMarkdown, markdownToJson, readMarkdownFile, replaceBlock, replaceDocument, writeDocument } from '../src/index.ts'
 
 // No DOM here, on purpose: this is how the server reads Markdown.
 const page = (md: string) => importedContent(markdownToJson(md))
@@ -124,4 +124,52 @@ it('a shared document only changes where it differs', () => {
   const merged = deriveContent(server).contentJson as JSONContent
   expect(md(merged)).toBe('un tapé\n\nchangé\n\n- a')
   expect(ids(merged)).toEqual(ids(doc))
+})
+
+describe('columns', () => {
+  const row = (...columns: string[]) => `<!-- columns -->\n\n${columns.map(text => `<!-- column -->\n\n${text}`).join('\n\n')}\n\n<!-- /columns -->`
+  const image = (n: number) => `![l${n}](folio-file:0b5f1c7e-0000-4000-8000-00000000000${n})`
+  const doc = page('un')
+  it('are inserted, replace a block, and survive a rewrite', () => {
+    const source = row(image(1), image(2))
+    const { doc: next, ids: added } = insertBlocks(doc, 'end', source)
+    expect(valid(next).content![1]).toMatchObject({ type: 'columns', attrs: { id: added[0] }, content: [{ type: 'column', content: [{ type: 'image' }] }, { type: 'column', content: [{ type: 'image' }] }] })
+    expect(added).toHaveLength(1)
+    expect(replaceDocument(next, annotatedMarkdown(next))).toEqual(next)
+    expect(md(valid(replaceBlock(doc, ids(doc)[0]!, source)))).toBe(source)
+    expect(valid(replaceDocument(doc, source.replaceAll('\n\n', '\n'))).content![0]!.type).toBe('columns')
+  })
+  it('that are badly written are refused, with the right way', () => {
+    const wrong = ['<!-- columns -->\n\n<!-- column -->\n\na', '<!-- columns -->\n\nperdu\n\n<!-- column -->\n\na\n\n<!-- column -->\n\nb\n\n<!-- /columns -->', '<!--columns-->\n\na\n\n<!--/columns-->', `- a\n\n<!-- column -->`, `<!-- columns -->\n\n<!-- id: ${ids(doc)[0]} -->\n<!-- column -->\n\na\n\n<!-- /columns -->`]
+    for (const source of wrong) {
+      for (const run of [() => insertBlocks(doc, 'end', source), () => replaceBlock(doc, ids(doc)[0]!, source), () => replaceDocument(doc, source)]) {
+        // An id comment only has a meaning in a whole page.
+        expect(run).toThrow(EditError)
+        expect(run).toThrow(/<!-- \/columns -->/)
+      }
+    }
+  })
+  it('are 2 to 5, except for rows the page already has', () => {
+    for (const count of [1, 6]) {
+      const source = row(...Array.from({ length: count }, (_, i) => `c${i}`))
+      expect(() => insertBlocks(doc, 'end', source)).toThrow(/2 to 5/)
+      expect(() => insertBlocks(doc, 'end', `> ${row('x', source).replaceAll('\n', '\n> ')}`)).toThrow(EditError)
+      const old = page(source)
+      expect(replaceDocument(old, `${annotatedMarkdown(old)}\n\nsuite`).content).toHaveLength(2)
+      expect(replaceDocument(old, `${source}\n\nsuite`).content).toHaveLength(2)
+    }
+  })
+  it('a text about them is not one', () => {
+    const open = page('Écrire `<!-- columns -->` ou \\<!-- column -->\n\n```\n<!-- columns -->\n```')
+    expect(replaceDocument(open, annotatedMarkdown(open))).toEqual(open)
+    expect(valid(insertBlocks(open, 'end', 'voir `<!-- /columns -->`').doc).content).toHaveLength(3)
+  })
+})
+
+it('inline code keeps no other mark, except that a link wins', () => {
+  const doc = page('du **`gras`**, *`italique`*, **avant `milieu` après**, [`lien`](https://example.com)\n\n- ~~`x`~~\n\n| **`a`** |\n| --- |\n| `b` |')
+  expect(md(valid(doc))).toContain('du `gras`, `italique`, **avant** `milieu` **après**, [lien](https://example.com)')
+  expect(md(doc)).toContain('- `x`')
+  expect(valid(insertBlocks(doc, 'end', '**`code`**').doc).content).toHaveLength(4)
+  expect(readMarkdownFile('a.md', '**`code`**').content.content![0]).toMatchObject({ content: [{ text: 'code', marks: [{ type: 'code' }] }] })
 })

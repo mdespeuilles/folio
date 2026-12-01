@@ -150,7 +150,7 @@ export const Columns = Node.create<{ resizeLabel: string }>({
       // Walk to the matching end: columns can be nested.
       const marks = /^<!-- (\/?columns|column(?: [\d.]+)?) -->[^\S\n]*$/gm
       marks.lastIndex = open[0].length
-      const starts: { width: string | null, from: number, to: number }[] = []
+      const starts: { width: string | null, mark: number, from: number, to: number }[] = []
       let depth = 1
       for (let mark = marks.exec(src); mark; mark = marks.exec(src)) {
         if (mark[1] === 'columns') { depth++; continue }
@@ -162,14 +162,15 @@ export const Columns = Node.create<{ resizeLabel: string }>({
         }
         if (depth === 0) {
           const end = mark.index + mark[0].length
-          if (!starts.length) return undefined
+          // Content before the first column belongs to none: never dropped silently.
+          if (!starts.length || src.slice(open[0].length, starts[0]!.mark).trim()) return undefined
           return {
             type: 'columns',
             raw: src.slice(0, end) + (src[end] === '\n' ? '\n' : ''),
             columns: starts.map(({ width, from, to }) => ({ width: toWidth(width), tokens: lexer.blockTokens(src.slice(from, to).trim()) })),
           }
         }
-        if (mark[1]!.startsWith('column') && mark[1] !== 'columns') starts.push({ width: mark[1]!.split(' ')[1] ?? null, from: mark.index + mark[0].length, to: -1 })
+        if (mark[1]!.startsWith('column') && mark[1] !== 'columns') starts.push({ width: mark[1]!.split(' ')[1] ?? null, mark: mark.index, from: mark.index + mark[0].length, to: -1 })
       }
       return undefined
     },

@@ -15,7 +15,7 @@ Dernière mise à jour : 01/12/2026. Les règles et la feuille de route sont dan
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
-Dernière migration : `0009_oauth`. Dernière vérification complète, le 01/12/2026 avec les outils de bases et de fichiers du MCP : lint, types, 291 tests Vitest, 69 parcours Playwright (sur macOS).
+Dernière migration : `0009_oauth`. Dernière vérification complète, le 01/12/2026 avec les colonnes dans le MCP : lint, types, 296 tests Vitest, 69 parcours Playwright (sur macOS).
 
 ## Étape 5 : ce qui reste à valider
 

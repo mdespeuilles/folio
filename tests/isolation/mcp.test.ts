@@ -258,6 +258,10 @@ describe('pages', () => {
     expect(refused).toMatchObject({ error: true })
     expect(refused.text).toContain('No block')
     expect((await call(clientA, 'insert_blocks', { page_id: id, markdown: 'x', position: 'end', after_block_id: second })).error).toBe(true)
+    const broken = '<!-- columns -->\n\n<!-- column -->\n\na'
+    for (const [name, args] of [['insert_blocks', { page_id: id }], ['update_block', { page_id: id, block_id: second }], ['update_page', { page_id: id }], ['create_page', { title: 'Colonnes' }], ['create_page', { title: 'a' }]] as const) expect(await call(clientA, name, { ...args, markdown: broken })).toMatchObject({ error: true, text: expect.stringContaining('<!-- /columns -->') })
+    await ok('insert_blocks', { page_id: id, markdown: `${broken}\n\n<!-- column 2 -->\n\n**\`b\`**\n\n<!-- /columns -->` })
+    expect((await ok('get_page', { page_id: id })).markdown).toContain('<!-- column 2 -->\n\n`b`')
   })
 
   it('never lets unsafe content in', async () => {

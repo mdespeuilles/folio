@@ -34,8 +34,18 @@ function liftImages(node: JSONContent): JSONContent {
   return { ...node, content }
 }
 
+/** Inline code takes no other mark here, Markdown allows some: the code stays, or the link when there is one (its address would be lost). */
+function settleCode(node: JSONContent): JSONContent {
+  const marks = node.marks
+  if (marks && marks.length > 1 && marks.some(mark => mark.type === 'code')) {
+    const link = marks.some(mark => mark.type === 'link')
+    return { ...node, marks: marks.filter(mark => (mark.type === 'code') !== link) }
+  }
+  return node.content ? { ...node, content: node.content.map(settleCode) } : node
+}
+
 export function markdownToJson(markdown: string): JSONContent {
-  const doc = liftImages(getManager().parse(markdown))
+  const doc = settleCode(liftImages(getManager().parse(markdown)))
   return doc.content?.length ? doc : { type: 'doc', content: [{ type: 'paragraph' }] }
 }
 

@@ -6,7 +6,7 @@ import { databaseUrl, type McpContext, pageUrl, readDocument, ToolError, withTit
 import { answer, MAX_MARKDOWN } from './tools.ts'
 
 const id = z.uuid().describe('Id given by another tool')
-const markdown = z.string().max(MAX_MARKDOWN).describe('Markdown. Besides the usual syntax: GitHub alerts (> [!NOTE]) are callouts, $$…$$ is an equation, <details> is a toggle, [TOC] a table of contents, [Title](folio-page:<id>) mentions a page, [12 Dec](folio-date:2026-12-12) a date. ![caption](folio-file:<id>) shows an image of the team; an image from the web is not copied: use add_file.')
+const markdown = z.string().max(MAX_MARKDOWN).describe('Markdown. Besides the usual syntax: GitHub alerts (> [!NOTE]) are callouts, $$…$$ is an equation, <details> is a toggle, [TOC] a table of contents, columns are <!-- columns -->, <!-- column --> before the content of each one (2 to 5; <!-- column 2 --> is twice as wide), then <!-- /columns -->, each comment alone on its line; [Title](folio-page:<id>) mentions a page, [12 Dec](folio-date:2026-12-12) a date. ![caption](folio-file:<id>) shows an image of the team; an image from the web is not copied: use add_file.')
 const plain = (snippet: string) => snippet.replace(/[\u0001\u0002]/g, '') // eslint-disable-line no-control-regex
 
 export function registerPageTools(server: McpServer, ctx: McpContext) {
@@ -78,7 +78,9 @@ export function registerPageTools(server: McpServer, ctx: McpContext) {
   }, answer(async ({ title, markdown: source, parent_id: parentId, icon, color }) => {
     // The title is not written twice.
     const content = source?.trim() ? readMarkdownFile(title, source) : null
-    const body = content && content.title.trim() === title.trim() ? content.content : source?.trim() ? replaceDocument({ type: 'doc', content: [] }, source) : undefined
+    // Read as an edit in every case: it says what is wrong with the Markdown.
+    const read = source?.trim() ? replaceDocument({ type: 'doc', content: [] }, source) : undefined
+    const body = content && content.title.trim() === title.trim() ? content.content : read
     const page = await ctx.withTeam(({ pages }) => pages.create({
       title: title.replaceAll('\u0000', ''), parentId: parentId ?? null, icon, color, createdBy: ctx.userId,
       ...contentFromJson(body ? replaceDocument({ type: 'doc', content: [] }, jsonToMarkdown(body)) : undefined),
