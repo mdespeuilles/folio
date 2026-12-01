@@ -1,5 +1,17 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 
+const DELIMITERS = [/^\\\[([\s\S]*)\\\]$/, /^\\\(([\s\S]*)\\\)$/, /^\$\$([\s\S]*)\$\$$/, /^\$([^$]*)\$$/]
+
+/** LaTeX copied from elsewhere often keeps its delimiters (`\[…\]`, `$$…$$`), which KaTeX rejects. */
+export function stripMathDelimiters(latex: string): string {
+  const source = latex.trim()
+  for (const rule of DELIMITERS) {
+    const match = rule.exec(source)
+    if (match) return match[1]!.trim()
+  }
+  return source
+}
+
 /** Block equation; the LaTeX source is the only stored data. */
 export const Equation = Node.create({
   name: 'equation',
@@ -19,12 +31,12 @@ export const Equation = Node.create({
   markdownTokenizer: {
     name: 'equation',
     level: 'block',
-    start: src => src.search(/^\$\$/m),
+    start: src => src.search(/^(?:\$\$|\\\[)/m),
     tokenize(src) {
-      const match = /^\$\$([^$]+)\$\$[^\S\n]*(?:\n|$)/.exec(src)
-      return match ? { type: 'equation', raw: match[0], latex: match[1]!.trim() } : undefined
+      const match = /^(?:\$\$([^$]+)\$\$|\\\[([\s\S]+?)\\\])[^\S\n]*(?:\n|$)/.exec(src)
+      return match ? { type: 'equation', raw: match[0], latex: (match[1] ?? match[2])!.trim() } : undefined
     },
   },
   parseMarkdown: (token, h) => h.createNode('equation', { latex: token.latex ?? '' }),
-  renderMarkdown: node => `$$\n${node.attrs?.latex ?? ''}\n$$`,
+  renderMarkdown: node => `$$\n${stripMathDelimiters(node.attrs?.latex ?? '')}\n$$`,
 })

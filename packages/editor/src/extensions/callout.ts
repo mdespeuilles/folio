@@ -8,6 +8,8 @@ const TO_ALERT: Record<CalloutVariant, string> = { info: 'NOTE', warning: 'WARNI
 const FROM_ALERT: Record<string, CalloutVariant> = { NOTE: 'info', IMPORTANT: 'info', WARNING: 'warning', TIP: 'tip', CAUTION: 'danger' }
 const toVariant = (value: unknown): CalloutVariant => (CALLOUT_VARIANTS.includes(value as CalloutVariant) ? value as CalloutVariant : 'info')
 
+const toIcon = (value: string | null) => (value && /^[a-z0-9-]{1,40}$/.test(value) ? value : null)
+
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     callout: { setCallout: (variant: CalloutVariant) => ReturnType, unsetCallout: () => ReturnType }
@@ -24,6 +26,12 @@ export const Callout = Node.create({
       default: 'info',
       parseHTML: (el: HTMLElement) => toVariant(el.getAttribute('data-callout')),
       renderHTML: (attrs: Record<string, unknown>) => ({ 'data-callout': attrs.variant }),
+    },
+    /** Lucide icon name; null shows the icon of the variant. Not part of the Markdown form. */
+    icon: {
+      default: null,
+      parseHTML: (el: HTMLElement) => toIcon(el.getAttribute('data-icon')),
+      renderHTML: (attrs: Record<string, unknown>) => (attrs.icon ? { 'data-icon': attrs.icon } : {}),
     },
   }),
   parseHTML: () => [{ tag: 'div[data-callout]' }],

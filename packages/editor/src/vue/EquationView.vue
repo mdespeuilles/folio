@@ -5,6 +5,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from '#imports'
+import { stripMathDelimiters } from '../extensions/equation.ts'
 
 const props = defineProps(nodeViewProps)
 const { t } = useI18n()
@@ -13,7 +14,7 @@ const draft = ref('')
 const input = useTemplateRef<HTMLTextAreaElement>('input')
 const latex = computed(() => props.node.attrs.latex as string)
 // `trust: false` (default) keeps \href and \includegraphics inert.
-const html = computed(() => katex.renderToString(editing.value ? draft.value : latex.value, { displayMode: true, throwOnError: false }))
+const html = computed(() => katex.renderToString(stripMathDelimiters(editing.value ? draft.value : latex.value), { displayMode: true, throwOnError: false }))
 
 async function edit() {
   if (!props.editor.isEditable || editing.value) return
@@ -25,7 +26,8 @@ async function edit() {
 function save() {
   if (!editing.value) return
   editing.value = false
-  if (draft.value.trim() !== latex.value) props.updateAttributes({ latex: draft.value.trim() })
+  const source = stripMathDelimiters(draft.value)
+  if (source !== latex.value) props.updateAttributes({ latex: source })
 }
 function close() {
   save()

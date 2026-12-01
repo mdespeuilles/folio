@@ -83,7 +83,8 @@
     "moveRoot": "Team root",
     "trash": "Move to trash",
     "emptyTeamTitle": "Your space is ready",
-    "emptyTeamText": "Create a first page to start writing."
+    "emptyTeamText": "Create a first page to start writing.",
+    "fullWidth": "Full width"
   },
   "picker": {
     "color": "Color",
@@ -266,11 +267,13 @@
       "pink": "pink"
     },
     "callout": {
-      "change": "Change callout type, current: {type}",
+      "change": "Change the callout type or icon, current type: {type}",
       "info": "Information",
       "warning": "Warning",
       "tip": "Tip",
-      "danger": "Danger"
+      "danger": "Danger",
+      "type": "Type",
+      "defaultIcon": "Default icon"
     },
     "code": {
       "language": "Language",
@@ -290,7 +293,22 @@
       "failed": "Upload failed: click to try again",
       "unavailable": "Image unavailable",
       "external": "External image not imported: click to replace it",
-      "caption": "Add a caption"
+      "caption": "Add a caption",
+      "crop": "Crop",
+      "cropArea": "Area to keep: use the arrow keys to move it",
+      "reset": "Restore the original image",
+      "resizeLeft": "Resize from the left",
+      "resizeRight": "Resize from the right",
+      "handles": {
+        "nw": "Top left corner",
+        "n": "Top edge",
+        "ne": "Top right corner",
+        "e": "Right edge",
+        "se": "Bottom right corner",
+        "s": "Bottom edge",
+        "sw": "Bottom left corner",
+        "w": "Left edge"
+      }
     }
   }
 }

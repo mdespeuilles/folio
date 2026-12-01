@@ -68,6 +68,18 @@
 .folio-image { margin: 8px 0; }
 .folio-image figcaption { font-size: 13px; color: #6F748C; text-align: center; min-height: 22px; padding-top: 6px; outline: none; }
 .folio-image img { display: block; max-width: 100%; max-height: 640px; margin: 0 auto; border-radius: 10px; }
+.folio-image-frame { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 10px; }
+.folio-image-frame.is-sized img { width: 100%; max-height: none; }
+.folio-image-frame.is-cropped { overflow: hidden; }
+.folio-image-handle { position: absolute; top: 0; bottom: 0; width: 16px; display: flex; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; opacity: 0; transition: opacity 120ms; }
+.folio-image-handle > span { width: 6px; height: min(48px, 60%); border-radius: 3px; background: rgba(33, 35, 42, 0.75); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9); }
+.folio-image-tools { position: absolute; top: 8px; right: 20px; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(33, 35, 42, 0.85); color: #fff; opacity: 0; transition: opacity 120ms; }
+.folio-image-tools button { display: flex; padding: 5px; border-radius: 6px; cursor: pointer; }
+.folio-image-tools button:hover { background: rgba(255, 255, 255, 0.18); }
+.folio-image-frame:hover > .folio-image-handle, .folio-image-frame:hover > .folio-image-tools,
+.folio-image-frame:focus-within > .folio-image-handle, .folio-image-frame:focus-within > .folio-image-tools,
+.ProseMirror-selectednode .folio-image-handle, .ProseMirror-selectednode .folio-image-tools { opacity: 1; }
+@media (hover: none) { .folio-image-handle, .folio-image-tools { opacity: 1; } }
 
 /* Selection, drag and drop, placeholder */
 .folio-doc ::selection { background: rgba(0, 181, 255, 0.22); }

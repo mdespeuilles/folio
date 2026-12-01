@@ -44,6 +44,9 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Markdown : encadrés en alertes GitHub (`> [!NOTE]`), bloc dépliable en `<details>`, image en `![légende](folio-file:<id>)`, couleurs en HTML. Les couleurs de bloc et les ids n'existent que dans le JSON.
 - Limite : sans DOM, `@tiptap/markdown` lit le HTML en ligne (couleurs de texte) comme du texte. À régler avant l'import côté serveur (étapes 2 et 5).
 - Une image collée depuis un autre site est copiée dans notre S3 si le navigateur peut la lire. Sinon un emplacement garde son adresse. Le SVG est refusé, car il peut contenir du script.
+- Encadré : sa première ligne n'a pas de poignée propre, la couleur et le déplacement s'appliquent à la boîte entière. L'icône choisie et les couleurs n'existent que dans le JSON.
+- Équation : les délimiteurs collés (`\[…\]`, `$$…$$`) sont retirés ; seul le LaTeX est stocké.
+- Image : la largeur (en pixels, bornée à la page) et le rognage (fractions de l'original) sont des attributs du bloc ; le fichier S3 n'est jamais modifié. En Markdown, ils vont dans le titre de l'image (`"width=400 crop=…"`).
 
 ### Stockage
 - `S3_PUBLIC_ENDPOINT` (facultatif) s'ajoute aux variables S3 : dans Docker, le navigateur ne peut pas joindre `http://s3:9000`.

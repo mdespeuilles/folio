@@ -83,7 +83,8 @@
     "moveRoot": "Racine de l'équipe",
     "trash": "Mettre à la corbeille",
     "emptyTeamTitle": "Votre espace est prêt",
-    "emptyTeamText": "Créez une première page pour commencer à écrire."
+    "emptyTeamText": "Créez une première page pour commencer à écrire.",
+    "fullWidth": "Pleine largeur"
   },
   "picker": {
     "color": "Couleur",
@@ -266,11 +267,13 @@
       "pink": "rose"
     },
     "callout": {
-      "change": "Changer le type d'encadré, actuel : {type}",
+      "change": "Changer le type ou l'icône de l'encadré, type actuel : {type}",
       "info": "Information",
       "warning": "Attention",
       "tip": "Astuce",
-      "danger": "Danger"
+      "danger": "Danger",
+      "type": "Type",
+      "defaultIcon": "Icône par défaut"
     },
     "code": {
       "language": "Langage",
@@ -290,7 +293,22 @@
       "failed": "Échec de l'envoi : cliquer pour réessayer",
       "unavailable": "Image indisponible",
       "external": "Image externe non importée : cliquer pour la remplacer",
-      "caption": "Ajouter une légende"
+      "caption": "Ajouter une légende",
+      "crop": "Rogner",
+      "cropArea": "Zone à garder : flèches pour la déplacer",
+      "reset": "Rétablir l'image d'origine",
+      "resizeLeft": "Redimensionner par la gauche",
+      "resizeRight": "Redimensionner par la droite",
+      "handles": {
+        "nw": "Coin haut gauche",
+        "n": "Bord haut",
+        "ne": "Coin haut droit",
+        "e": "Bord droit",
+        "se": "Coin bas droit",
+        "s": "Bord bas",
+        "sw": "Coin bas gauche",
+        "w": "Bord gauche"
+      }
     }
   }
 }

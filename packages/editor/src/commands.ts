@@ -70,7 +70,10 @@ export function colorBlocks(editor: Editor, ranges: BlockRange[], kind: 'blockCo
   const { tr, doc } = editor.state
   for (const { from } of ranges) {
     const node = doc.nodeAt(from)
-    if (node && kind in node.attrs) tr.setNodeAttribute(from, kind, color)
+    if (!node || !(kind in node.attrs)) continue
+    tr.setNodeAttribute(from, kind, color)
+    // The first line of a callout has no handle of its own: the color of the callout replaces the one it may carry.
+    if (node.type.name === 'callout' && node.firstChild?.attrs[kind]) tr.setNodeAttribute(from + 1, kind, null)
   }
   if (tr.docChanged) editor.view.dispatch(tr)
 }
@@ -95,7 +98,10 @@ function flatten(node: PMNode): PMNode[] {
   if (node.isLeaf || node.type.name === 'image') return [node]
   const out: PMNode[] = []
   node.forEach(child => out.push(...flatten(child)))
-  return out
+  const { blockColor, blockBackground } = node.attrs
+  if (node.type.name !== 'callout' || !(blockColor || blockBackground) || out[0]?.type !== paragraph) return out
+  const [first, ...rest] = out
+  return [paragraph!.create({ ...first!.attrs, blockColor: first!.attrs.blockColor ?? blockColor, blockBackground: first!.attrs.blockBackground ?? blockBackground }, first!.content), ...rest]
 }
 
 function build(blocks: PMNode[], target: TurnIntoTarget): PMNode[] {
@@ -115,7 +121,13 @@ function build(blocks: PMNode[], target: TurnIntoTarget): PMNode[] {
     case 'orderedList': return list('orderedList', 'listItem')
     case 'taskList': return list('taskList', 'taskItem')
     case 'blockquote': return [n.blockquote!.create(null, blocks)]
-    case 'callout': return [n.callout!.create(null, blocks)]
+    case 'callout': {
+      const [first, ...rest] = blocks
+      if (!isText(first!)) return [n.callout!.create(null, blocks)]
+      const { blockColor, blockBackground } = first!.attrs
+      const line = n.paragraph!.create({ id: first!.attrs.id }, first!.content)
+      return [n.callout!.create({ blockColor, blockBackground }, [line, ...rest])]
+    }
     case 'details': {
       const [first, ...rest] = blocks
       const summary = n.detailsSummary!.create(null, isText(first!) ? first!.content : null)

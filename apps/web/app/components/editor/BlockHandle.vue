@@ -20,6 +20,11 @@ const nested = {
     id: 'toggleParts',
     // A toggle moves as a whole: neither its title nor its content wrapper can leave it.
     evaluate: ({ node: candidate }: { node: PMNode }) => (['detailsSummary', 'detailsContent'].includes(candidate.type.name) ? 1000 : 0),
+  }, {
+    id: 'calloutFirstLine',
+    // The first line of a callout stands for the callout itself: moving or coloring it acts on the whole box.
+    evaluate: ({ node: candidate, parent, isFirst }: { node: PMNode, parent: PMNode | null, isFirst: boolean }) =>
+      (isFirst && candidate.isTextblock && parent?.type.name === 'callout' ? 1000 : 0),
   }],
 }
 

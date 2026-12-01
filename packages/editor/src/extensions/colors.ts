@@ -76,7 +76,7 @@ export const BlockColor = Extension.create({
       renderHTML: (attrs: Record<string, unknown>) => (attrs[attr] ? { [dataName]: attrs[attr] } : {}),
     })
     return [{
-      types: ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'details'],
+      types: ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'details', 'callout'],
       attributes: {
         blockColor: attribute('data-block-color', 'blockColor'),
         blockBackground: attribute('data-block-background', 'blockBackground'),
