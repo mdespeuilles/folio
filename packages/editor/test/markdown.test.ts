@@ -30,6 +30,7 @@ describe('markdown round trip', () => {
     'embed': '[https://youtu.be/abc](https://youtu.be/abc "folio:embed")',
     'uploaded video': '[demo.mp4](folio-file:0b5f1c7e-0000-4000-8000-000000000000 "folio:embed")',
     'page link': '[Stack technique](folio-page:0b5f1c7e-0000-4000-8000-000000000000 "folio:page")',
+    'database': '[Projets](folio-database:0b5f1c7e-0000-4000-8000-000000000000 "folio:database")',
     'table of contents': '[TOC]',
     'mentions': 'Voir [@Maxence](folio-user:0b5f1c7e-0000-4000-8000-000000000000), [Stack](folio-page:0b5f1c7e-0000-4000-8000-000000000000) et [12 déc.](folio-date:2026-12-12).',
     'columns': '<!-- columns -->\n\n<!-- column -->\n\nAvant\n\n- a\n- b\n\n<!-- column 1.5 -->\n\nAprès\n\n<!-- /columns -->',

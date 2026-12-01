@@ -1,0 +1,51 @@
+import { type CellValue, type Field, type FieldType, type Filter, type RowValues, valueText, type View } from '@folio/db/model'
+
+export const FIELD_ICONS: Record<FieldType, string> = {
+  text: 'i-lucide-type', number: 'i-lucide-hash', currency: 'i-lucide-banknote', date: 'i-lucide-calendar', select: 'i-lucide-circle-dot', multiSelect: 'i-lucide-tags',
+  checkbox: 'i-lucide-square-check', url: 'i-lucide-link', relation: 'i-lucide-file-symlink',
+}
+export const VIEW_ICONS: Record<View['type'], string> = { table: 'i-lucide-table', list: 'i-lucide-list' }
+
+/** How values read in the language of the interface. */
+export function useValueFormat() {
+  const { locale, t } = useI18n()
+  const { byId } = usePages()
+  const date = (iso: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+  const number = (field: Field, value: number) => new Intl.NumberFormat(locale.value, field.type === 'currency'
+    ? { style: 'currency', currency: field.currency ?? 'EUR', minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }
+    : { maximumFractionDigits: 6 }).format(value)
+  const labels = computed(() => ({ pageTitle: (id: string) => { const page = byId.value.get(id); return page && (page.title || t('page.untitled')) }, locale: locale.value }))
+  const text = (field: Field, value: CellValue | undefined): string => {
+    if (value === undefined) return ''
+    if (field.type === 'date') return date(value as string)
+    if (field.type === 'number' || field.type === 'currency') return number(field, value as number)
+    return valueText(field, value, labels.value)
+  }
+  return { date, number, text, labels }
+}
+
+/** Values a new row takes so that it fits the filter it is created under. */
+export function valuesFromFilter(fields: Field[], filter: Filter): RowValues {
+  const values: RowValues = {}
+  if (filter.match === 'any' && filter.conditions.length > 1) return values
+  for (const { fieldId, operator, value } of filter.conditions) {
+    const field = fields.find(item => item.id === fieldId)
+    if (!field || value === null || value === undefined || value === '') continue
+    if (operator === 'is' && field.type !== 'text' && field.type !== 'url') { if (value !== false) values[fieldId] = value }
+    else if (operator === 'contains' && (field.type === 'multiSelect' || field.type === 'relation')) values[fieldId] = Array.isArray(value) ? value : [String(value)]
+  }
+  return values
+}
+
+const csvCell = (text: string) => (/[",;\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text)
+/** Readable by spreadsheets: UTF-8 with its mark, one line per row. */
+export function toCsv(fields: Field[], rows: { values: RowValues }[], pageTitle: (id: string) => string | undefined): string {
+  const lines = [fields.map(field => field.name), ...rows.map(row => fields.map(field => valueText(field, row.values[field.id], { pageTitle })))]
+  return `\uFEFF${lines.map(line => line.map(csvCell).join(',')).join('\r\n')}\r\n`
+}
+/** The same as a Markdown table. */
+export function toMarkdownTable(fields: Field[], rows: { values: RowValues }[], pageTitle: (id: string) => string | undefined): string {
+  const cell = (text: string) => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
+  const line = (cells: string[]) => `| ${cells.map(cell).join(' | ')} |`
+  return [line(fields.map(field => field.name)), line(fields.map(() => '---')), ...rows.map(row => line(fields.map(field => valueText(field, row.values[field.id], { pageTitle }))))].join('\n')
+}

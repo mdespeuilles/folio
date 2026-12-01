@@ -6,10 +6,11 @@ import { Columns } from '../extensions/columns.ts'
 import { Equation } from '../extensions/equation.ts'
 import { ImageBlock } from '../extensions/image.ts'
 import { Bookmark, Embed, FileBlock } from '../extensions/media.ts'
-import { Mention, PageLink, TableOfContents } from '../extensions/pages.ts'
+import { DatabaseBlock, Mention, PageLink, TableOfContents } from '../extensions/pages.ts'
 import BookmarkView from './BookmarkView.vue'
 import CalloutView from './CalloutView.vue'
 import CodeBlockView from './CodeBlockView.vue'
+import DatabaseBlockView from './DatabaseBlockView.vue'
 import EmbedView from './EmbedView.vue'
 import EquationView from './EquationView.vue'
 import FileView from './FileView.vue'
@@ -19,7 +20,7 @@ import MentionView from './MentionView.vue'
 import PageLinkView from './PageLinkView.vue'
 import TocView from './TocView.vue'
 
-export { type ContextPage, createUploads, EDITOR_CONTEXT, type EditorContext, useEditorContext } from './context.ts'
+export { type ContextDatabase, type ContextPage, createUploads, EDITOR_CONTEXT, type EditorContext, useEditorContext } from './context.ts'
 export { SmartPaste } from '../extensions/paste.ts'
 
 /** Same schema as the server, with Vue views: pass to `schemaExtensions(vueNodeViews(…))`. */
@@ -33,6 +34,8 @@ export const vueNodeViews = (labels: { resizeColumns: string, quoteSource: strin
   bookmark: Bookmark.extend({ addNodeView: () => VueNodeViewRenderer(BookmarkView) }),
   embed: Embed.extend({ addNodeView: () => VueNodeViewRenderer(EmbedView) }),
   pageLink: PageLink.extend({ addNodeView: () => VueNodeViewRenderer(PageLinkView) }),
+  // Everything typed or clicked in a database is its own business; only block drags go through.
+  database: DatabaseBlock.extend({ addNodeView: () => VueNodeViewRenderer(DatabaseBlockView, { stopEvent: ({ event }) => !event.type.startsWith('drag') && event.type !== 'drop', ignoreMutation: ({ mutation }) => mutation.type !== 'selection' }) }),
   tableOfContents: TableOfContents.extend({ addNodeView: () => VueNodeViewRenderer(TocView) }),
   mention: Mention.extend({ addNodeView: () => VueNodeViewRenderer(MentionView) }),
   columns: Columns.configure({ resizeLabel: labels.resizeColumns }),

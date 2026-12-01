@@ -89,3 +89,25 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Dépôt à droite d'un bloc : crée une rangée de colonnes, ou une colonne de plus (5 au maximum). Une rangée réduite à une colonne redevient des blocs simples, par une modification locale uniquement.
 - Favoris : table `favorites`, personnelle et par équipe, avec clés composites vers le membre et la page.
 - Dépendance directe ajoutée : `@tiptap/extension-blockquote` (MIT, déjà incluse dans StarterKit).
+
+## Étape 3
+
+### Modèle
+- Champs, vues, filtres et tris sont décrits et validés par `@folio/db/model` : du code pur, partagé par le serveur, l'interface et plus tard le MCP. Filtrer et trier se fait sur les lignes déjà chargées (5 000 au maximum par base).
+- Le premier champ est le titre de la ligne : toujours un texte, jamais supprimé. Une valeur vide n'a pas de clé dans `values`.
+- Un champ relation stocke des `pages.id`. Le serveur refuse (404) une page d'une autre équipe. Une page à la corbeille disparaît de l'affichage et revient avec sa restauration.
+- Changer le type d'un champ convertit ce qui peut l'être ; le reste est vidé.
+
+### Écritures
+- Les bases ne sont pas dans Yjs : elles passent par l'API, cellule par cellule (`values || patch`). Deux personnes peuvent modifier deux cellules d'une même ligne.
+- Les options d'une sélection ne disparaissent que si on le demande (`removedOptions`) : une autre personne a pu en ajouter une entre-temps.
+- Les ids sont créés par le navigateur et chaque requête peut être envoyée deux fois. Sans réseau, les changements attendent en ordre et repartent ; fermer l'onglet affiche un avertissement.
+- Les autres onglets sont prévenus par un message `database-changed:<id>` relayé sur le document de la page hôte, et rechargent la base.
+
+### Page hôte
+- Une base suit sa page à la corbeille (lecture seule). Si une page vivante l'affiche aussi, elle lui est rattachée, à la mise en corbeille comme à la suppression définitive.
+- Supprimer le bloc ne supprime pas la base : elle reste accessible par « /vue ». La suppression se fait dans le menu de la base, avec confirmation.
+- La vue affichée est un choix personnel (navigateur) ; filtres, tris, largeurs et champs masqués sont communs.
+
+### Export
+- Markdown : le bloc devient un tableau. JSON : les bases affichées sont jointes en entier. CSV : les lignes de la vue, telles que filtrées et triées. Les nombres et les dates gardent une forme neutre (`1200.5`, `2026-12-12`).

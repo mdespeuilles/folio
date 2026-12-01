@@ -3,6 +3,7 @@ import { lineStart } from './line-start.ts'
 import { asText, asUuid, dataAttribute, isUuid, linkBlockTokenizer, linkToken, renderLinkBlock } from './link-block.ts'
 
 export const PAGE_SCHEME = 'folio-page:'
+export const DATABASE_SCHEME = 'folio-database:'
 export const USER_SCHEME = 'folio-user:'
 export const DATE_SCHEME = 'folio-date:'
 
@@ -27,6 +28,29 @@ export const PageLink = Node.create({
     return h.createNode('pageLink', { pageId: pageIdOf(href), label: text || null })
   },
   renderMarkdown: ({ attrs }) => renderLinkBlock('page', { text: attrs?.label ?? '', href: attrs?.pageId ? PAGE_SCHEME + attrs.pageId : '' }),
+})
+
+const databaseIdOf = (href: string) => asUuid(href.startsWith(DATABASE_SCHEME) ? href.slice(DATABASE_SCHEME.length) : null)
+
+/** A database shown in a page. The rows are not in the document: it only refers to `databases.id`. */
+export const DatabaseBlock = Node.create({
+  name: 'database',
+  group: 'block',
+  atom: true,
+  addAttributes: () => ({
+    databaseId: dataAttribute('databaseId', 'data-database-id', asUuid),
+    label: dataAttribute('label', 'data-label', asText),
+  }),
+  parseHTML: () => [{ tag: 'div[data-type="database"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes({ 'data-type': 'database' }, HTMLAttributes)],
+  renderText: ({ node }) => node.attrs.label ?? '',
+  markdownTokenName: 'database',
+  markdownTokenizer: linkBlockTokenizer('database', 'database'),
+  parseMarkdown: (token, h) => {
+    const { text, href } = linkToken(token)
+    return h.createNode('database', { databaseId: databaseIdOf(href), label: text || null })
+  },
+  renderMarkdown: ({ attrs }) => renderLinkBlock('database', { text: attrs?.label ?? '', href: attrs?.databaseId ? DATABASE_SCHEME + attrs.databaseId : '' }),
 })
 
 /** Live outline of the page, built from its headings. */

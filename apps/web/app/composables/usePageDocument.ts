@@ -4,7 +4,7 @@ import * as Y from 'yjs'
 
 export type SyncStatus = 'connecting' | 'saving' | 'saved' | 'offline' | 'denied' | 'outdated'
 
-interface OpenDocument { doc: Y.Doc, provider: HocuspocusProvider, status: Ref<SyncStatus>, synced: Ref<boolean>, readOnly: Ref<boolean>, users: number, metaListeners: Set<() => void> }
+interface OpenDocument { doc: Y.Doc, provider: HocuspocusProvider, status: Ref<SyncStatus>, synced: Ref<boolean>, readOnly: Ref<boolean>, users: number, metaListeners: Set<() => void>, messageListeners: Set<(payload: string) => void> }
 
 // Client only: documents outlive the component that opened them while they still have unsent changes.
 const documents = new Map<string, OpenDocument>()
@@ -30,6 +30,7 @@ export function openPageDocument(team: string, pageId: string, collabUrl: string
     const synced = ref(false)
     const readOnly = ref(false)
     const metaListeners = new Set<() => void>()
+    const messageListeners = new Set<(payload: string) => void>()
     const MAX_DENIALS = 5
     let denials = 0
     let closed = false
@@ -72,10 +73,13 @@ export function openPageDocument(team: string, pageId: string, collabUrl: string
       },
       onDestroy: () => { closed = true },
       onStatus: update,
-      onStateless: ({ payload }) => { if (payload === 'meta-changed') metaListeners.forEach(listener => listener()) },
+      onStateless: ({ payload }) => { 
+        if (payload === 'meta-changed') metaListeners.forEach(listener => listener())
+        else messageListeners.forEach(listener => listener(payload))
+      },
     })
     provider.attach()
-    entry = { doc, provider, status, synced, readOnly, users: 0, metaListeners }
+    entry = { doc, provider, status, synced, readOnly, users: 0, metaListeners, messageListeners }
     documents.set(key, entry)
   }
   const current = entry

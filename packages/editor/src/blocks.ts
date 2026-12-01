@@ -19,6 +19,8 @@ export interface BlockEntry {
 export interface BlockHost {
   /** Creates a page under the current one, links it from the block with this id, then opens it. */
   createSubpage: (blockId: string) => void
+  /** Creates a database on the current page and shows it in the block with this id. */
+  createDatabase: (blockId: string) => void
 }
 
 const chain = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range)
@@ -90,6 +92,15 @@ export const BLOCK_ENTRIES: BlockEntry[] = [
       host?.createSubpage(id)
     },
   },
+  {
+    id: 'database', group: 'pages', icon: 'database', color: 'pink',
+    insert: (e, r, host) => {
+      const id = crypto.randomUUID()
+      host?.createDatabase(id)
+      insertBlock(e, r, { type: 'database', attrs: { id } })
+    },
+  },
+  { id: 'databaseLink', group: 'pages', icon: 'table-2', color: 'pink', insert: (e, r) => insertBlock(e, r, { type: 'database' }) },
   { id: 'mention', group: 'pages', icon: 'at-sign', color: 'blue', insert: (e, r) => chain(e, r).insertContent('@').run() },
   { id: 'date', group: 'pages', icon: 'calendar', color: 'green', insert: (e, r) => chain(e, r).insertContent([dateMention(), { type: 'text', text: ' ' }]).run() },
 ]

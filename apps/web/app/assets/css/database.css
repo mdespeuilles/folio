@@ -1,0 +1,24 @@
+/* ---- Databases (mockup: "Base de données") ---- */
+.database-table { border-collapse: collapse; table-layout: fixed; font-size: 14px; color: #21232A; }
+.database-table th { position: relative; padding: 6px 8px; border-bottom: 1px solid #E4E8F5; border-left: 1px solid #EDF0F8; text-align: left; font-size: 13px; font-weight: 500; color: #6F748C; }
+.database-table td { padding: 8px 12px; border-bottom: 1px solid #EDF0F8; border-left: 1px solid #EDF0F8; vertical-align: top; overflow: hidden; outline: none; }
+.database-table th:first-child, .database-table td:first-child { border-left: 0; }
+.database-table th:last-child, .database-table td:last-child { padding: 6px; border-left-color: transparent; }
+.database-table th.text-right, .database-table td.text-right { text-align: right; }
+.database-table td[role="gridcell"] { cursor: text; }
+.database-table td[role="gridcell"]:focus-visible { box-shadow: inset 0 0 0 2px #00B5FF; }
+.database-table td.is-editing { background: #E3F6FF; box-shadow: inset 0 0 0 2px #00B5FF; }
+.database-table tfoot td { border-bottom: 0; }
+.database-resize { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; outline: none; }
+.database-resize:hover, .database-resize:focus-visible { background: linear-gradient(90deg, transparent 3px, #00B5FF 3px 5px, transparent 5px); }
+.database-open { position: absolute; right: -6px; top: -2px; display: flex; padding: 4px; border: 1px solid #E4E8F5; border-radius: 6px; background: #FFFFFF; color: #3D404F; cursor: pointer; opacity: 0; }
+tr:hover > td > div > .database-open, .database-open:focus-visible { opacity: 1; }
+@media (hover: none) { .database-open { opacity: 1; } }
+.database-select { height: 30px; padding: 0 8px; border: 1px solid #E4E8F5; border-radius: 6px; background: #FFFFFF; font-size: 13px; max-width: 100%; }
+.database-item { display: flex; width: 100%; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; text-align: left; cursor: pointer; }
+.database-item:hover { background: #EDF0F8; }
+.folio-doc .folio-database { margin: 6px 0; font-size: 14px; line-height: 1.5; }
+.folio-doc .database-view a { color: inherit; text-decoration: none; }
+.folio-doc .database-view table th, .folio-doc .database-view table td { min-width: 0; }
+.folio-doc .database-view table th { background: none; }
+.folio-doc .database-view ul { list-style: none; padding: 0; }

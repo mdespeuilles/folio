@@ -39,7 +39,14 @@
     "import_unsupported": "Only Markdown files up to 5 MB can be imported.",
     "export_failed": "The export failed. Try again.",
     "move_failed": "The move failed: the blocks are still on this page.",
-    "move_changed": "A block was edited while it was being moved: it also stayed on this page."
+    "move_changed": "A block was edited while it was being moved: it also stayed on this page.",
+    "database_trashed": "The page of this database is in the trash: the database is read-only.",
+    "title_field": "The first field cannot be removed.",
+    "too_many_fields": "A database has at most 50 fields.",
+    "too_many_views": "A database has at most 20 views.",
+    "too_many_options": "A field has at most 200 options.",
+    "too_many_rows": "A database has at most 5,000 rows.",
+    "last_view": "A database keeps at least one view."
   },
   "auth": {
     "login": "Sign in",
@@ -311,6 +318,18 @@
         "hint": "Today, can be changed",
         "shortcut": "date",
         "keywords": "today calendar"
+      },
+      "database": {
+        "label": "Database",
+        "hint": "Table or list with typed fields",
+        "shortcut": "database",
+        "keywords": "base table data"
+      },
+      "databaseLink": {
+        "label": "Existing database",
+        "hint": "Shows here a database already created",
+        "shortcut": "view",
+        "keywords": "database link"
       }
     },
     "block": {
@@ -503,5 +522,150 @@
     "title": "Favorites",
     "add": "Add to favorites",
     "remove": "Remove from favorites"
+  },
+  "database": {
+    "untitled": "Untitled database",
+    "titleLabel": "Database title",
+    "missing": "Database not found",
+    "creating": "Creating the database…",
+    "link": "Show an existing database",
+    "none": "No database in this team",
+    "fullPage": "Open as full page",
+    "readOnly": "The page of this database is in the trash: read-only.",
+    "count": "{n} record | {n} records",
+    "new": "New",
+    "search": "Search this database",
+    "noMatch": "No matching row.",
+    "more": "Show more ({n})",
+    "checked": "Checked",
+    "unchecked": "Unchecked",
+    "exportCsv": "Export as CSV",
+    "remove": "Delete database",
+    "removeTitle": "Delete this database?",
+    "removeHelp": "The database and its row will be permanently deleted. | The database and its {n} rows will be permanently deleted.",
+    "template": {
+      "name": "Name",
+      "status": "Status",
+      "due": "Due date",
+      "todo": "To do",
+      "doing": "In progress",
+      "done": "Done"
+    },
+    "views": {
+      "label": "Views",
+      "table": "Table",
+      "list": "List",
+      "add": "View",
+      "menu": "Options of the view {name}",
+      "rename": "Rename view",
+      "name": "View name"
+    },
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "currency": "Amount",
+      "date": "Date",
+      "select": "Select",
+      "multiSelect": "Multi-select",
+      "checkbox": "Checkbox",
+      "url": "URL",
+      "relation": "Relation to a page"
+    },
+    "field": {
+      "name": "Field name",
+      "unnamed": "Unnamed",
+      "type": "Type",
+      "currency": "Currency",
+      "root": "Pages of",
+      "anyPage": "Whole team",
+      "summary": "Calculate",
+      "pageMark": "· Page",
+      "add": "Add a field",
+      "menu": "Field {name}",
+      "resize": "Width of {name}: left and right arrows",
+      "left": "Move left",
+      "right": "Move right",
+      "hide": "Hide in this view",
+      "visible": "Visible fields",
+      "remove": "Delete field",
+      "removeTitle": "Delete the field “{name}”?",
+      "removeHelp": "Its values will be deleted in every row."
+    },
+    "summaries": {
+      "none": "None",
+      "count": "Count",
+      "sum": "Sum",
+      "average": "Average",
+      "min": "Min",
+      "max": "Max"
+    },
+    "sort": {
+      "label": "Sort",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "direction": "Sort direction",
+      "add": "Add a sort",
+      "remove": "Remove this sort",
+      "active": "Sort ({n})"
+    },
+    "filter": {
+      "label": "Filter",
+      "match": "Show the rows that meet",
+      "all": "all conditions",
+      "any": "any condition",
+      "field": "Field",
+      "operator": "Condition",
+      "value": "Value",
+      "choose": "Choose…",
+      "add": "Add a filter",
+      "remove": "Remove this filter",
+      "active": "Filter ({n})"
+    },
+    "operators": {
+      "contains": "contains",
+      "notContains": "does not contain",
+      "is": "is",
+      "isNot": "is not",
+      "gt": "greater than",
+      "gte": "at least",
+      "lt": "less than",
+      "lte": "at most",
+      "empty": "is empty",
+      "notEmpty": "is not empty",
+      "date": {
+        "is": "is",
+        "isNot": "is not",
+        "gt": "after",
+        "gte": "on or after",
+        "lt": "before",
+        "lte": "on or before"
+      }
+    },
+    "options": {
+      "search": "Find or create an option",
+      "create": "Create “{name}”",
+      "edit": "Edit option {name}",
+      "name": "Option name",
+      "remove": "Delete option {name}",
+      "empty": "No option",
+      "menu": "Database options"
+    },
+    "relation": {
+      "search": "Find a page to link",
+      "pagesOf": "Pages of “{title}”",
+      "create": "+ Create page “{title}”"
+    },
+    "row": {
+      "new": "New row",
+      "title": "Record",
+      "open": "Open",
+      "openOf": "Open {name}",
+      "menu": "Actions on {name}",
+      "insertBelow": "Insert below",
+      "up": "Move up",
+      "down": "Move down",
+      "removed": "Row deleted"
+    },
+    "summary": "{count} · rows are not pages, “Page” fields point to pages"
   }
 }

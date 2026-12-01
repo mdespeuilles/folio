@@ -1,9 +1,9 @@
-import { FILE_SCHEME, jsonToMarkdown, PAGE_SCHEME, referencedFiles } from '@folio/editor'
+import { DATABASE_SCHEME, FILE_SCHEME, jsonToMarkdown, PAGE_SCHEME, referencedDatabases, referencedFiles } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
 
 export type ExportFormat = 'markdown' | 'json'
 
-const safeName = (name: string, fallback: string) =>
+export const safeName = (name: string, fallback: string) =>
   // eslint-disable-next-line no-control-regex
   name.replace(/[\\/:*?"<>|\u0000-\u001F]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 100) || fallback
 
@@ -50,16 +50,26 @@ export async function exportPage(options: {
     const name = names.get(id)
     files.push({ id, name: `files/${id.slice(0, 8)}${name ? `-${safeName(name, 'file')}` : `.${EXTENSIONS[file.type] ?? 'bin'}`}`, data: file.data })
   }
+  // The rows are not in the document: they are added to what leaves the app.
+  const databases = new Map<string, DatabaseItem>()
+  for (const id of referencedDatabases(content)) {
+    const database = await $fetch<DatabaseItem>(`/api/t/${team}/databases/${id}`).catch((e) => { if (e?.statusCode === 404) return null; throw e })
+    if (database) databases.set(id, database)
+  }
   const pathOf = new Map(files.map(file => [file.id, file.name]))
 
   let text: string
   if (format === 'json') {
     const { title, icon, color, fullWidth, coverFileId, coverPosition, updatedAt } = page
-    text = JSON.stringify({ format: 'folio-page', version: 1, title, icon, color, fullWidth, coverFileId, coverPosition, updatedAt, files: Object.fromEntries(pathOf), content }, null, 2)
+    text = JSON.stringify({ format: 'folio-page', version: 1, title, icon, color, fullWidth, coverFileId, coverPosition, updatedAt, files: Object.fromEntries(pathOf), databases: [...databases.values()].map(({ readOnly: _readOnly, ...database }) => database), content }, null, 2)
   }
   else {
     const cover = page.coverFileId && pathOf.get(page.coverFileId)
     const body = jsonToMarkdown(content)
+      .replace(new RegExp(`^\\[[^\\n]*\\]\\(${DATABASE_SCHEME}([0-9a-f-]{36}) "folio:database"\\)$`, 'gm'), (all, id: string) => {
+        const database = databases.get(id)
+        return database ? `**${database.title.replace(/[*\\]/g, '\\\\$&') || options.untitled}**\n\n${toMarkdownTable(database.fields, database.rows, options.titleOf)}` : all
+      })
       .replace(new RegExp(`\\(${FILE_SCHEME}([0-9a-f-]{36})`, 'g'), (all, id: string) => (pathOf.has(id) ? `(${encodeURI(pathOf.get(id)!).replace(/[()]/g, char => (char === '(' ? '%28' : '%29'))}` : all))
       .replace(new RegExp(`\\(${PAGE_SCHEME}([0-9a-f-]{36})`, 'g'), (_all, id: string) => `(${location.origin}/t/${team}/p/${id}`)
     text = `# ${page.title || options.untitled}\n\n${cover ? `![](${encodeURI(cover)})\n\n` : ''}${body}`

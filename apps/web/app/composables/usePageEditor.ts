@@ -64,6 +64,8 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
   const progress = reactive(new Map<string, number>())
   const { slug, byId, list, create } = usePages()
   const { members } = useMembers()
+  const databases = useDatabases()
+  const creating = reactive(new Set<string>())
   const base = `/api/t/${options.team}`
 
   function findBlock(id: string): { pos: number, size: number, type: string } | null {
@@ -120,6 +122,21 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       at = block ? block.pos + block.size : at
       uploadFile(id, file)
     }
+  }
+
+  async function createDatabase(blockId: string) {
+    creating.add(blockId)
+    try {
+      const { id } = await databases.create(options.pageId)
+      const block = editor.isDestroyed ? null : findBlock(blockId)
+      if (block) editor.view.dispatch(editor.state.tr.setNodeAttribute(block.pos, 'databaseId', id))
+    }
+    catch (e) {
+      const block = editor.isDestroyed ? null : findBlock(blockId)
+      if (block) editor.view.dispatch(editor.state.tr.delete(block.pos, block.pos + block.size))
+      show(e)
+    }
+    finally { creating.delete(blockId) }
   }
 
   async function createSubpage(blockId: string) {
@@ -225,7 +242,7 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       }),
       HostBehaviour,
       BlockSelection,
-      SlashMenu.configure({ state: options.slash, host: { createSubpage } }),
+      SlashMenu.configure({ state: options.slash, host: { createSubpage, createDatabase } }),
       MentionMenu.configure({ state: options.mentions }),
       Placeholder.configure({
         includeChildren: true,
@@ -246,7 +263,10 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     progress,
     acceptedImages: IMAGE_TYPES.join(','),
     acceptedVideos: VIDEO_TYPES.join(','),
+    team: options.team,
     currentPageId: options.pageId,
+    databases: databases.list,
+    creating,
     page: id => byId.value.get(id),
     searchPages: query => list.value.filter(page => normalizeText(page.title || t('page.untitled')).includes(normalizeText(query.trim()))),
     pageHref: id => `/t/${options.team}/p/${id}`,

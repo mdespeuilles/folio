@@ -2,6 +2,8 @@ import { inject, type InjectionKey, reactive } from 'vue'
 
 export interface ContextPage { id: string, parentId: string | null, title: string, icon: string, color: string }
 
+export interface ContextDatabase { id: string, pageId: string, title: string, icon: string, color: string }
+
 /** What node views need from the host app. */
 export interface EditorContext {
   fileUrl: (fileId: string, download?: boolean) => string
@@ -13,7 +15,11 @@ export interface EditorContext {
   uploads: Map<string, File>
   /** Progress of each upload, from 0 to 1. */
   progress: Map<string, number>
+  team: string
   currentPageId: string
+  databases: () => Promise<ContextDatabase[]>
+  /** Blocks whose database is being created, by block id. */
+  creating: Set<string>
   page: (id: string) => ContextPage | undefined
   searchPages: (query: string) => ContextPage[]
   pageHref: (id: string) => string

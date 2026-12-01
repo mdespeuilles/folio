@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core'
 const INLINE_PARENTS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary', 'image'])
 /** Blocks without text: what the search index keeps of them. */
 const ATOM_TEXT: Record<string, string[]> = {
-  equation: ['latex'], file: ['name'], bookmark: ['title', 'description', 'url'], embed: ['name', 'url'], pageLink: ['label'],
+  equation: ['latex'], file: ['name'], bookmark: ['title', 'description', 'url'], embed: ['name', 'url'], pageLink: ['label'], database: ['label'],
 }
 
 /** Plain text of a document, one line per text block: feeds the search index. */
@@ -23,6 +23,17 @@ export function jsonToText(doc: JSONContent): string {
   }
   walk(doc)
   return lines.filter(Boolean).join('\n')
+}
+
+/** Ids of the databases a document shows. */
+export function referencedDatabases(doc: JSONContent): string[] {
+  const ids = new Set<string>()
+  const walk = (node: JSONContent) => {
+    if (node.type === 'database' && node.attrs?.databaseId) ids.add(String(node.attrs.databaseId))
+    node.content?.forEach(walk)
+  }
+  walk(doc)
+  return [...ids]
 }
 
 /** Ids of the stored files a document refers to. */

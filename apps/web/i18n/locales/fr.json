@@ -39,7 +39,14 @@
     "import_unsupported": "Seuls les fichiers Markdown de 5 Mo au maximum peuvent être importés.",
     "export_failed": "L'export a échoué. Réessayez.",
     "move_failed": "Le déplacement a échoué : les blocs sont restés dans cette page.",
-    "move_changed": "Un bloc a été modifié pendant son déplacement : il est aussi resté dans cette page."
+    "move_changed": "Un bloc a été modifié pendant son déplacement : il est aussi resté dans cette page.",
+    "database_trashed": "La page de cette base est dans la corbeille : la base est en lecture seule.",
+    "title_field": "Le premier champ ne peut pas être supprimé.",
+    "too_many_fields": "Une base a 50 champs au maximum.",
+    "too_many_views": "Une base a 20 vues au maximum.",
+    "too_many_options": "Un champ a 200 options au maximum.",
+    "too_many_rows": "Une base a 5 000 lignes au maximum.",
+    "last_view": "Une base garde au moins une vue."
   },
   "auth": {
     "login": "Se connecter",
@@ -311,6 +318,18 @@
         "hint": "Date du jour, modifiable",
         "shortcut": "date",
         "keywords": "aujourd'hui calendrier"
+      },
+      "database": {
+        "label": "Base de données",
+        "hint": "Tableau ou liste avec champs typés",
+        "shortcut": "base",
+        "keywords": "database tableau table données"
+      },
+      "databaseLink": {
+        "label": "Base existante",
+        "hint": "Affiche ici une base déjà créée",
+        "shortcut": "vue",
+        "keywords": "base lier database"
       }
     },
     "block": {
@@ -503,5 +522,150 @@
     "title": "Favoris",
     "add": "Ajouter aux favoris",
     "remove": "Retirer des favoris"
+  },
+  "database": {
+    "untitled": "Base sans titre",
+    "titleLabel": "Titre de la base",
+    "missing": "Base de données introuvable",
+    "creating": "Création de la base…",
+    "link": "Afficher une base existante",
+    "none": "Aucune base dans cette équipe",
+    "fullPage": "Ouvrir en pleine page",
+    "readOnly": "La page de cette base est dans la corbeille : lecture seule.",
+    "count": "{n} enregistrement | {n} enregistrements",
+    "new": "Nouveau",
+    "search": "Rechercher dans la base",
+    "noMatch": "Aucune ligne ne correspond.",
+    "more": "Afficher plus ({n})",
+    "checked": "Coché",
+    "unchecked": "Non coché",
+    "exportCsv": "Exporter en CSV",
+    "remove": "Supprimer la base",
+    "removeTitle": "Supprimer cette base ?",
+    "removeHelp": "La base et sa ligne seront supprimées définitivement. | La base et ses {n} lignes seront supprimées définitivement.",
+    "template": {
+      "name": "Nom",
+      "status": "Statut",
+      "due": "Échéance",
+      "todo": "À faire",
+      "doing": "En cours",
+      "done": "Terminé"
+    },
+    "views": {
+      "label": "Vues",
+      "table": "Tableau",
+      "list": "Liste",
+      "add": "Vue",
+      "menu": "Options de la vue {name}",
+      "rename": "Renommer la vue",
+      "name": "Nom de la vue"
+    },
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "currency": "Montant",
+      "date": "Date",
+      "select": "Sélection",
+      "multiSelect": "Multi-sélection",
+      "checkbox": "Case à cocher",
+      "url": "URL",
+      "relation": "Relation vers une page"
+    },
+    "field": {
+      "name": "Nom du champ",
+      "unnamed": "Sans nom",
+      "type": "Type",
+      "currency": "Devise",
+      "root": "Pages de",
+      "anyPage": "Toute l'équipe",
+      "summary": "Calcul",
+      "pageMark": "· Page",
+      "add": "Ajouter un champ",
+      "menu": "Champ {name}",
+      "resize": "Largeur de {name} : flèches gauche et droite",
+      "left": "Déplacer à gauche",
+      "right": "Déplacer à droite",
+      "hide": "Masquer dans cette vue",
+      "visible": "Champs affichés",
+      "remove": "Supprimer le champ",
+      "removeTitle": "Supprimer le champ « {name} » ?",
+      "removeHelp": "Ses valeurs seront supprimées dans toutes les lignes."
+    },
+    "summaries": {
+      "none": "Aucun",
+      "count": "Nombre",
+      "sum": "Somme",
+      "average": "Moyenne",
+      "min": "Minimum",
+      "max": "Maximum"
+    },
+    "sort": {
+      "label": "Trier",
+      "asc": "Croissant",
+      "desc": "Décroissant",
+      "direction": "Sens du tri",
+      "add": "Ajouter un tri",
+      "remove": "Retirer ce tri",
+      "active": "Trier ({n})"
+    },
+    "filter": {
+      "label": "Filtrer",
+      "match": "Afficher les lignes qui respectent",
+      "all": "toutes les conditions",
+      "any": "au moins une condition",
+      "field": "Champ",
+      "operator": "Condition",
+      "value": "Valeur",
+      "choose": "Choisir…",
+      "add": "Ajouter un filtre",
+      "remove": "Retirer ce filtre",
+      "active": "Filtrer ({n})"
+    },
+    "operators": {
+      "contains": "contient",
+      "notContains": "ne contient pas",
+      "is": "est",
+      "isNot": "n'est pas",
+      "gt": "supérieur à",
+      "gte": "supérieur ou égal à",
+      "lt": "inférieur à",
+      "lte": "inférieur ou égal à",
+      "empty": "est vide",
+      "notEmpty": "n'est pas vide",
+      "date": {
+        "is": "est le",
+        "isNot": "n'est pas le",
+        "gt": "après le",
+        "gte": "à partir du",
+        "lt": "avant le",
+        "lte": "jusqu'au"
+      }
+    },
+    "options": {
+      "search": "Chercher ou créer une option",
+      "create": "Créer « {name} »",
+      "edit": "Modifier l'option {name}",
+      "name": "Nom de l'option",
+      "remove": "Supprimer l'option {name}",
+      "empty": "Aucune option",
+      "menu": "Options de la base"
+    },
+    "relation": {
+      "search": "Rechercher une page à lier",
+      "pagesOf": "Pages de « {title} »",
+      "create": "+ Créer la page « {title} »"
+    },
+    "row": {
+      "new": "Nouvelle ligne",
+      "title": "Enregistrement",
+      "open": "Ouvrir",
+      "openOf": "Ouvrir {name}",
+      "menu": "Actions sur {name}",
+      "insertBelow": "Insérer en dessous",
+      "up": "Monter",
+      "down": "Descendre",
+      "removed": "Ligne supprimée"
+    },
+    "summary": "{count} · les lignes ne sont pas des pages, les champs « Page » pointent vers des pages"
   }
 }
