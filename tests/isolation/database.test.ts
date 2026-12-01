@@ -48,7 +48,7 @@ it('the application role cannot bypass RLS', async () => {
 })
 
 it('sees nothing without a scope', async () => {
-  for (const table of ['pages', 'files', 'favorites', 'teams', 'team_members']) {
+  for (const table of ['pages', 'files', 'favorites', 'databases', 'database_rows', 'teams', 'team_members']) {
     expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0)
   }
 })
@@ -64,6 +64,23 @@ it('RLS alone blocks reads and writes across teams', async () => {
 
 it('a page cannot have a parent in another team', async () => {
   await expect(scoped(a.team.id, `insert into pages (team_id, parent_id, ydoc, content_json) values ($1, $2, '', '{}')`, [a.team.id, page])).rejects.toThrow(/pages_parent_fk/)
+})
+
+it('a database stays in the team of its page, a row in the team of its database', async () => {
+  const id = crypto.randomUUID()
+  const base = (team: string) => scoped(team, `insert into databases (id, team_id, page_id, fields, views) values ($1, $2, $3, '[]', '[]')`, [id, team, page])
+  await expect(base(a.team.id)).rejects.toThrow(/databases_page_fk/)
+  await expect(scoped(a.team.id, `insert into databases (team_id, page_id, fields, views) values ($1, $2, '[]', '[]')`, [b.team.id, page])).rejects.toThrow(/row-level security/)
+  const field = { id: crypto.randomUUID(), name: 'Nom', type: 'text' }
+  const view = { id: crypto.randomUUID(), name: 'Vue', type: 'table' }
+  await database.withTeam(b.team.id, t => t.databases.create({ id, pageId: page, title: 'B', fields: [field], views: [view] }))
+  await expect(scoped(a.team.id, `insert into database_rows (team_id, database_id, position, values) values ($1, $2, 1, '{}')`, [a.team.id, id])).rejects.toThrow(/database_rows_database_fk/)
+  expect((await scoped(a.team.id, 'select 1 from databases where id = $1', [id])).rowCount).toBe(0)
+  for (const run of [(t: Parameters<Parameters<typeof database.withTeam>[1]>[0]) => t.databases.get(id), (t: Parameters<Parameters<typeof database.withTeam>[1]>[0]) => t.databases.remove(id)]) {
+    await expect(database.withTeam(a.team.id, async t => { await run(t) })).rejects.toThrow('not_found')
+  }
+  expect(await database.withTeam(a.team.id, t => t.databases.list())).toEqual([])
+  await database.withTeam(b.team.id, t => t.databases.remove(id))
 })
 
 it('a favorite cannot cross teams, nor belong to someone outside of the team', async () => {

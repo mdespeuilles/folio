@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from '@folio/db'
+import { ConflictError, InvalidError, NotFoundError } from '@folio/db'
 import type { H3Event } from 'h3'
 import type { z } from 'zod'
 
@@ -25,6 +25,7 @@ export async function translateErrors<T>(run: () => Promise<T>): Promise<T> {
   }
   catch (error) {
     if (error instanceof NotFoundError) throw notFound()
+    if (error instanceof InvalidError) throw apiError(422, 'invalid_input')
     if (error instanceof ConflictError) throw apiError(409, error.message)
     throw error
   }

@@ -22,6 +22,19 @@ beforeAll(async () => {
   const put = await fetch(created.data.uploadUrl, { method: 'PUT', body: png, headers: { 'content-type': 'image/png' } })
   expect(put.status).toBe(200)
   expect((await b.request('POST', b.api(`/files/${file}/confirm`))).status).toBe(200)
+  const base = await b.request('POST', b.api('/databases'), { ...newDatabase(), title: 'Secret de B', pageId: page })
+  expect(base.status).toBe(200)
+  database = base.data.id
+  expect((await b.request('POST', b.api(`/databases/${database}/rows`), { id: ROW, values: { [FIELD]: 'Secret de B' } })).status).toBe(200)
+})
+
+let database: string
+const [FIELD, STATUS, VIEW, ROW] = Array.from({ length: 4 }, () => crypto.randomUUID()) as [string, string, string, string]
+const OPTIONS = ['À faire', 'Terminé'].map((name, i) => ({ id: crypto.randomUUID(), name, color: i ? 'green' : 'gray' }))
+const view = (id: string) => ({ id, name: 'Tableau', type: 'table', filter: { match: 'all', conditions: [] }, sorts: [], hidden: [], widths: {}, summaries: {} })
+const newDatabase = () => ({
+  id: crypto.randomUUID(), title: 'Projets', views: [view(VIEW)],
+  fields: [{ id: FIELD, name: 'Nom', type: 'text' }, { id: STATUS, name: 'Statut', type: 'select', options: OPTIONS }],
 })
 
 /** One entry per business route. The `covers every route` test fails when one is missing. */
@@ -36,6 +49,19 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
   'members/index.get.ts': { method: 'GET', path: () => '/members' },
+  'databases/index.get.ts': { method: 'GET', path: () => '/databases' },
+  'databases/index.post.ts': { method: 'POST', path: () => '/databases', body: () => ({ ...newDatabase(), pageId: page }) },
+  'databases/[id]/index.get.ts': { method: 'GET', path: () => `/databases/${database}` },
+  'databases/[id]/index.patch.ts': { method: 'PATCH', path: () => `/databases/${database}`, body: () => ({ title: 'pirate' }) },
+  'databases/[id]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}` },
+  'databases/[id]/fields/[field]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/fields/${FIELD}`, body: () => ({ field: { name: 'pirate', type: 'text' } }) },
+  'databases/[id]/fields/[field]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/fields/${STATUS}` },
+  'databases/[id]/views/[view]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/views/${VIEW}`, body: () => ({ view: { name: 'pirate', type: 'table' } }) },
+  'databases/[id]/views/[view]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/views/${VIEW}` },
+  'databases/[id]/rows/index.post.ts': { method: 'POST', path: () => `/databases/${database}/rows`, body: () => ({ id: crypto.randomUUID(), values: {} }) },
+  'databases/[id]/rows/[row]/index.patch.ts': { method: 'PATCH', path: () => `/databases/${database}/rows/${ROW}`, body: () => ({ values: { [FIELD]: 'pirate' } }) },
+  'databases/[id]/rows/[row]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/rows/${ROW}` },
+  'databases/[id]/rows/[row]/move.post.ts': { method: 'POST', path: () => `/databases/${database}/rows/${ROW}/move`, body: () => ({ afterId: null }) },
   'favorites/index.get.ts': { method: 'GET', path: () => '/favorites' },
   'favorites/[id]/index.put.ts': { method: 'PUT', path: () => `/favorites/${page}` },
   'favorites/[id]/index.delete.ts': { method: 'DELETE', path: () => `/favorites/${page}` },
@@ -48,7 +74,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {
@@ -111,7 +137,7 @@ describe('isolation between teams', () => {
   })
 
   it('an outdated tab gets no collab token', async () => {
-    for (const body of [undefined, {}, { schemaVersion: 1 }, { schemaVersion: '3' }]) {
+    for (const body of [undefined, {}, { schemaVersion: 3 }, { schemaVersion: '4' }]) {
       const { status, data } = await b.request('POST', b.api(`/pages/${page}/collab-token`), body)
       expect([status, data.data.code]).toEqual([409, 'outdated_client'])
     }
@@ -185,6 +211,137 @@ describe('isolation between teams', () => {
     expect(put.status).toBe(403)
     expect((await b.request('POST', b.api(`/files/${data.id}/confirm`))).status).toBe(409)
     expect((await b.request('GET', b.api(`/files/${data.id}`))).status).toBe(404)
+  })
+})
+
+describe('databases', () => {
+  let home: string
+  let base: string
+  const api = (path = '') => a.api(`/databases/${base}${path}`)
+  const read = async () => (await a.request('GET', api())).data
+  const addRow = async (values: object = {}, extra: object = {}) => (await a.request('POST', api('/rows'), { id: crypto.randomUUID(), values, ...extra })).data.id as string
+  const rowIds = async () => (await read()).rows.map((row: { id: string }) => row.id)
+  const putField = (id: string, field: object, extra: object = {}) => a.request('PUT', api(`/fields/${id}`), { field, ...extra })
+  beforeAll(async () => {
+    home = (await a.request('POST', a.api('/pages'), { title: 'Hôte' })).data.id
+    base = (await a.request('POST', a.api('/databases'), { ...newDatabase(), pageId: home })).data.id
+  })
+
+  it('nothing of another team can be reached through a database of mine', async () => {
+    const relation = crypto.randomUUID()
+    expect((await putField(relation, { name: 'Page', type: 'relation', rootPageId: page })).status).toBe(404)
+    expect((await putField(relation, { name: 'Page', type: 'relation' })).status).toBe(200)
+    const row = await addRow()
+    expect((await a.request('PATCH', api(`/rows/${row}`), { values: { [relation]: [home] } })).data.values).toEqual({ [relation]: [home] })
+    expect((await a.request('PATCH', api(`/rows/${row}`), { values: { [relation]: [home, page] } })).status).toBe(404)
+    expect((await a.request('POST', api('/rows'), { id: crypto.randomUUID(), values: { [relation]: [page] } })).status).toBe(404)
+    // Ids already used by the other team.
+    expect((await a.request('POST', a.api('/databases'), { ...newDatabase(), id: database, pageId: home })).status).toBe(404)
+    expect((await a.request('POST', api('/rows'), { id: ROW, values: {} })).status).toBe(404)
+    for (const [method, path, body] of [['PATCH', `/rows/${ROW}`, { values: {} }], ['POST', `/rows/${ROW}/move`, { afterId: null }]] as const) expect((await a.request(method, api(path), body)).status).toBe(404)
+    await a.request('DELETE', api(`/rows/${ROW}`))
+    expect((await b.request('GET', b.api(`/databases/${database}`))).data).toMatchObject({ title: 'Secret de B', rows: [{ id: ROW, values: { [FIELD]: 'Secret de B' } }] })
+    expect((await a.request('GET', a.api('/databases'))).data.map((item: { id: string }) => item.id)).toEqual([base])
+    await a.request('DELETE', api(`/rows/${row}`))
+  })
+
+  it('every request can be sent twice', async () => {
+    const id = crypto.randomUUID()
+    for (let i = 0; i < 2; i++) expect((await a.request('POST', api('/rows'), { id, values: { [FIELD]: 'x' } })).status).toBe(200)
+    expect(await rowIds()).toEqual([id])
+    for (let i = 0; i < 2; i++) expect((await a.request('DELETE', api(`/rows/${id}`))).status).toBe(200)
+    const input = { ...newDatabase(), pageId: home }
+    for (let i = 0; i < 2; i++) expect((await a.request('POST', a.api('/databases'), input)).data.id).toBe(input.id)
+    for (let i = 0; i < 2; i++) expect((await a.request('DELETE', a.api(`/databases/${input.id}`))).status).toBe(i ? 404 : 200)
+  })
+
+  it('refuses values that do not fit their field', async () => {
+    const row = await addRow({ [STATUS]: OPTIONS[0]!.id })
+    for (const values of [{ [FIELD]: 3 }, { [STATUS]: 'nope' }, { [STATUS]: [OPTIONS[0]!.id] }]) expect((await a.request('PATCH', api(`/rows/${row}`), { values })).status).toBe(422)
+    // Unknown field: removed meanwhile by someone else.
+    expect((await a.request('PATCH', api(`/rows/${row}`), { values: { [crypto.randomUUID()]: 'x', [FIELD]: 'ok' } })).data.values).toEqual({ [STATUS]: OPTIONS[0]!.id, [FIELD]: 'ok' })
+    expect((await a.request('PATCH', api(`/rows/${row}`), { values: { [STATUS]: null } })).data.values).toEqual({ [FIELD]: 'ok' })
+    await a.request('DELETE', api(`/rows/${row}`))
+  })
+
+  it('two people edit two cells of a row, and add options, without losing anything', async () => {
+    const row = await addRow()
+    const notes = crypto.randomUUID()
+    await putField(notes, { name: 'Notes', type: 'text' })
+    await Promise.all([[FIELD, 'a'], [notes, 'b'], [STATUS, OPTIONS[1]!.id]].map(([id, value]) => a.request('PATCH', api(`/rows/${row}`), { values: { [id!]: value } })))
+    expect((await read()).rows[0].values).toEqual({ [FIELD]: 'a', [notes]: 'b', [STATUS]: OPTIONS[1]!.id })
+    const added = ['Un', 'Deux'].map(name => ({ id: crypto.randomUUID(), name, color: 'red' }))
+    await Promise.all(added.map(option => putField(STATUS, { name: 'Statut', type: 'select', options: [...OPTIONS, option] })))
+    const field = (await read()).fields.find((item: { id: string }) => item.id === STATUS)
+    expect(field.options.map((option: { name: string }) => option.name).sort()).toEqual(['Deux', 'Terminé', 'Un', 'À faire'].sort())
+    // Removed on purpose: gone from the rows too.
+    await putField(STATUS, { name: 'Statut', type: 'select', options: OPTIONS.slice(0, 1) }, { removedOptions: [OPTIONS[1]!.id, ...added.map(option => option.id)] })
+    expect((await read()).rows[0].values).toEqual({ [FIELD]: 'a', [notes]: 'b' })
+    await a.request('DELETE', api(`/fields/${notes}`))
+    expect((await read()).rows[0].values).toEqual({ [FIELD]: 'a' })
+    await a.request('DELETE', api(`/rows/${row}`))
+  })
+
+  it('a change of type keeps what can be read', async () => {
+    const field = crypto.randomUUID()
+    await putField(field, { name: 'Prix', type: 'text' })
+    const [x, y] = [await addRow({ [field]: '1 200,50 €' }), await addRow({ [field]: 'gratuit' })]
+    await putField(field, { name: 'Prix', type: 'currency' })
+    expect((await read()).rows.map((row: { values: object }) => row.values)).toEqual([{ [field]: 1200.5 }, {}])
+    await putField(field, { name: 'Prix', type: 'text' })
+    await a.request('PATCH', api(`/rows/${y}`), { values: { [field]: 'cher' } })
+    await putField(field, { name: 'Prix', type: 'select', options: [] })
+    const { fields, rows } = await read()
+    const options = fields.find((item: { id: string }) => item.id === field).options
+    expect(options.map((option: { name: string }) => option.name)).toEqual(['1200.5', 'cher'])
+    expect(rows.map((row: { values: Record<string, string> }) => row.values[field])).toEqual(options.map((option: { id: string }) => option.id))
+    await a.request('DELETE', api(`/fields/${field}`))
+    for (const id of [x, y]) await a.request('DELETE', api(`/rows/${id}`))
+  })
+
+  it('keeps the title field, at least one view, and clean views', async () => {
+    expect((await a.request('DELETE', api(`/fields/${FIELD}`))).data.data.code).toBe('title_field')
+    expect((await putField(FIELD, { name: 'Nom', type: 'number' })).status).toBe(422)
+    expect((await a.request('DELETE', api(`/views/${VIEW}`))).data.data.code).toBe('last_view')
+    const extra = crypto.randomUUID()
+    await putField(extra, { name: 'Extra', type: 'number' }, { index: 0 })
+    expect((await read()).fields.map((item: { id: string }) => item.id).slice(0, 2)).toEqual([FIELD, extra])
+    await a.request('PUT', api(`/views/${VIEW}`), { view: { ...view(VIEW), sorts: [{ fieldId: extra, direction: 'asc' }], hidden: [extra] } })
+    await a.request('DELETE', api(`/fields/${extra}`))
+    expect((await read()).views[0]).toMatchObject({ sorts: [], hidden: [] })
+    for (const bad of [{}, { view: null }, { view: { type: 'board' } }]) expect((await a.request('PUT', api(`/views/${crypto.randomUUID()}`), bad)).status).toBe(422)
+  })
+
+  it('orders rows, even after many insertions at the same place', async () => {
+    const [x, y] = [await addRow(), await addRow()]
+    const middle: string[] = []
+    for (let i = 0; i < 60; i++) middle.unshift(await addRow({}, { afterId: x }))
+    expect(await rowIds()).toEqual([x, ...middle, y])
+    await a.request('POST', api(`/rows/${y}/move`), { afterId: null })
+    await a.request('POST', api(`/rows/${x}/move`), { afterId: middle.at(-1) })
+    expect(await rowIds()).toEqual([y, ...middle, x])
+    for (const id of [x, y, ...middle]) await a.request('DELETE', api(`/rows/${id}`))
+  }, 30_000)
+
+  it('follows its page to the trash, read-only, unless another page shows it', async () => {
+    const other = (await a.request('POST', a.api('/pages'), { title: 'Autre hôte' })).data.id
+    const local = (await a.request('POST', a.api('/databases'), { ...newDatabase(), pageId: other })).data.id
+    const at = (path = '') => a.api(`/databases/${local}${path}`)
+    await a.request('DELETE', a.api(`/pages/${other}`))
+    expect((await a.request('GET', at())).data).toMatchObject({ readOnly: true })
+    expect((await a.request('POST', at('/rows'), { id: crypto.randomUUID(), values: {} })).data.data.code).toBe('database_trashed')
+    expect((await a.request('GET', a.api('/databases'))).data.map((item: { id: string }) => item.id)).not.toContain(local)
+    await a.request('POST', a.api(`/trash/${other}/restore`))
+    expect((await a.request('GET', at())).data).toMatchObject({ readOnly: false })
+    // Shown by a second page: it survives the first one.
+    const heir = (await a.request('POST', a.api('/pages'), { title: 'Héritière', content: { type: 'doc', content: [{ type: 'database', attrs: { databaseId: local } }] } })).data.id
+    await a.request('DELETE', a.api(`/pages/${other}`))
+    expect((await a.request('GET', at())).data).toMatchObject({ readOnly: false, pageId: heir })
+    await a.request('DELETE', a.api(`/trash/${other}`))
+    expect((await a.request('GET', at())).status).toBe(200)
+    await a.request('DELETE', a.api(`/pages/${heir}`))
+    await a.request('DELETE', a.api(`/trash/${heir}`))
+    expect((await a.request('GET', at())).status).toBe(404)
   })
 })
 

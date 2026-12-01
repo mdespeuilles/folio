@@ -27,7 +27,7 @@ export default createConfigForNuxt({
         paths: [{ name: 'pg', message: 'Use @folio/db (withTeam).' }],
         patterns: [
           { group: ['drizzle-orm', 'drizzle-orm/*'], message: 'Raw queries are forbidden outside packages/db: use withTeam.' },
-          { group: ['@folio/db/*', '!@folio/db/collab-token', '**/packages/db/src/*'], message: 'Only @folio/db and @folio/db/collab-token are public.' },
+          { group: ['@folio/db/*', '!@folio/db/collab-token', '!@folio/db/model', '**/packages/db/src/*'], message: 'Only @folio/db, @folio/db/collab-token and @folio/db/model are public.' },
           { group: ['@tiptap-pro/*'], message: 'Forbidden license.' },
         ],
       }],

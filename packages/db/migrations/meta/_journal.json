@@ -43,6 +43,13 @@
       "when": 1796123114860,
       "tag": "0005_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796124495476,
+      "tag": "0006_databases",
+      "breakpoints": true
     }
   ]
 }

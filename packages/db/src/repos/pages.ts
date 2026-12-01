@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import type { Tx } from '../client.ts'
 import { ConflictError, NotFoundError } from '../errors.ts'
 import { files, pages } from '../schema.ts'
+import { handOverDatabases } from './databases.ts'
 
 const summary = {
   id: pages.id,
@@ -160,6 +161,7 @@ export function pagesRepo(tx: Tx, teamId: string) {
       const rows = await tx.update(pages).set({ deletedAt: new Date() })
         .where(and(eq(pages.teamId, teamId), inArray(pages.id, ids), isNull(pages.deletedAt)))
         .returning({ id: pages.id })
+      await handOverDatabases(tx, teamId, rows.map(r => r.id))
       return rows.map(r => r.id)
     },
 
@@ -209,6 +211,7 @@ export function pagesRepo(tx: Tx, teamId: string) {
         if (heir) await tx.update(files).set({ pageId: heir.id }).where(and(eq(files.teamId, teamId), eq(files.id, file.id)))
         else orphans.push(file.s3Key)
       }
+      await handOverDatabases(tx, teamId, ids)
       await tx.delete(pages).where(own(id))
       return orphans
     },

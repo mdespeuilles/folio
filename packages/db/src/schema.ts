@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
+import type { Field, RowValues, View } from './model.ts'
 import {
-  type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -117,4 +118,36 @@ export const favorites = pgTable('favorites', {
   foreignKey({ name: 'favorites_member_fk', columns: [t.teamId, t.userId], foreignColumns: [teamMembers.teamId, teamMembers.userId] }).onDelete('cascade'),
   foreignKey({ name: 'favorites_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
   index('favorites_page_idx').on(t.teamId, t.pageId),
+])
+
+/** A database lives on a page and follows it to the trash. `fields` and `views` are typed lists (see model.ts). */
+export const databases = pgTable('databases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').notNull(),
+  title: text('title').notNull().default(''),
+  icon: text('icon').notNull().default('table'),
+  color: text('color').notNull().default('pink'),
+  fields: jsonb('fields').$type<Field[]>().notNull(),
+  views: jsonb('views').$type<View[]>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  unique('databases_team_id_id_key').on(t.teamId, t.id),
+  foreignKey({ name: 'databases_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
+  index('databases_team_page_idx').on(t.teamId, t.pageId),
+])
+
+/** A row is not a page. `values` is keyed by field id; an empty value has no key. */
+export const databaseRows = pgTable('database_rows', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  databaseId: uuid('database_id').notNull(),
+  position: doublePrecision('position').notNull(),
+  values: jsonb('values').$type<RowValues>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  foreignKey({ name: 'database_rows_database_fk', columns: [t.teamId, t.databaseId], foreignColumns: [databases.teamId, databases.id] }).onDelete('cascade'),
+  index('database_rows_team_database_idx').on(t.teamId, t.databaseId, t.position),
 ])

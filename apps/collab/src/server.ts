@@ -8,8 +8,8 @@ export interface CollabContext { userId: string, teamId: string, pageId: string,
 export interface CollabOptions { port: number, address?: string, secret: string, database: Database, debounce?: number }
 
 const STORE_RETRIES_MS = [500, 2000, 5000, 10_000]
-/** The only stateless message relayed between tabs: "page metadata changed, reload it". */
-const META_CHANGED = 'meta-changed'
+/** The only stateless messages relayed between tabs: "page metadata changed" and "this database changed", reload it. */
+const RELAYED = /^(?:meta-changed|database-changed:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 
 export function createCollabServer({ port, address, secret, database, debounce = 2000 }: CollabOptions) {
   const target = (documentName: string) => {
@@ -74,7 +74,7 @@ export function createCollabServer({ port, address, secret, database, debounce =
     },
 
     async onStateless({ payload, document, connection }) {
-      if (payload === META_CHANGED && !connection.readOnly) document.broadcastStateless(META_CHANGED, peer => peer !== connection)
+      if (RELAYED.test(payload) && !connection.readOnly) document.broadcastStateless(payload, peer => peer !== connection)
     },
   })
 }

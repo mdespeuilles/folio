@@ -1,0 +1,256 @@
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import type { Tx } from '../client.ts'
+import { ConflictError, InvalidError, NotFoundError } from '../errors.ts'
+import { convertValue, type Field, LIMITS, normalizeValue, OPTION_COLORS, type Row, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
+import { databaseRows, databases, pages } from '../schema.ts'
+
+const summary = { id: databases.id, pageId: databases.pageId, title: databases.title, icon: databases.icon, color: databases.color }
+export type DatabaseSummary = Pick<typeof databases.$inferSelect, keyof typeof summary>
+export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[] }
+export interface NewDatabase { id: string, pageId: string, title: string, icon?: string, color?: string, fields: unknown[], views: unknown[] }
+
+const rowColumns = { id: databaseRows.id, position: databaseRows.position, values: databaseRows.values }
+const MIN_GAP = 1e-6
+
+/**
+ * A database shown by a live page outlives the page it was created on: it moves to that page.
+ * Called when pages go to the trash or are purged.
+ */
+export async function handOverDatabases(tx: Tx, teamId: string, pageIds: string[]): Promise<void> {
+  if (!pageIds.length) return
+  const owned = await tx.select({ id: databases.id }).from(databases).where(and(eq(databases.teamId, teamId), inArray(databases.pageId, pageIds)))
+  for (const { id } of owned) {
+    const [heir] = await tx.select({ id: pages.id }).from(pages).where(and(
+      eq(pages.teamId, teamId),
+      isNull(pages.deletedAt),
+      sql`${pages.id} not in ${pageIds}`,
+      sql`${pages.contentJson}::text like ${`%${id}%`}`,
+    )).limit(1)
+    if (heir) await tx.update(databases).set({ pageId: heir.id }).where(and(eq(databases.teamId, teamId), eq(databases.id, id)))
+  }
+}
+
+export function databasesRepo(tx: Tx, teamId: string) {
+  const own = (id: string) => and(eq(databases.teamId, teamId), eq(databases.id, id))
+  const rowsOf = (databaseId: string) => and(eq(databaseRows.teamId, teamId), eq(databaseRows.databaseId, databaseId))
+  const ownRow = (databaseId: string, id: string) => and(rowsOf(databaseId), eq(databaseRows.id, id))
+  const order = [asc(databaseRows.position), asc(databaseRows.createdAt), asc(databaseRows.id)] as const
+  const touch = (id: string, patch: Partial<typeof databases.$inferInsert> = {}) => tx.update(databases).set({ ...patch, updatedAt: new Date() }).where(own(id))
+
+  const find = async (id: string) => {
+    const [row] = await tx.select({ ...summary, fields: databases.fields, views: databases.views, deletedAt: pages.deletedAt }).from(databases)
+      .innerJoin(pages, and(eq(pages.teamId, databases.teamId), eq(pages.id, databases.pageId)))
+      .where(own(id))
+    if (!row) throw new NotFoundError()
+    return row
+  }
+  /** Structure is changed under a lock; cells only need it not to change meanwhile. */
+  const writable = async (id: string, lock: 'update' | 'share') => {
+    const [locked] = await tx.select({ id: databases.id }).from(databases).where(own(id)).for(lock)
+    if (!locked) throw new NotFoundError()
+    const database = await find(id)
+    if (database.deletedAt) throw new ConflictError('database_trashed')
+    return database
+  }
+  /** Values of known fields, in their stored form. Pages are checked against the team. */
+  const checkedValues = async (fields: Field[], input: Record<string, unknown>): Promise<{ values: RowValues, cleared: string[] }> => {
+    const values: RowValues = {}
+    const cleared: string[] = []
+    const linked = new Set<string>()
+    for (const [fieldId, raw] of Object.entries(input)) {
+      const field = fields.find(item => item.id === fieldId)
+      if (!field) continue // removed meanwhile by someone else
+      const value = normalizeValue(field, raw)
+      if (value === undefined) throw new InvalidError()
+      if (value === null) { cleared.push(fieldId); continue }
+      values[fieldId] = value
+      if (field.type === 'relation') (value as string[]).forEach(id => linked.add(id))
+    }
+    if (linked.size) {
+      const found = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), inArray(pages.id, [...linked])))
+      if (found.length !== linked.size) throw new NotFoundError()
+    }
+    return { values, cleared }
+  }
+  const checkRoot = async (field: Field) => {
+    if (!field.rootPageId) return
+    const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), eq(pages.id, field.rootPageId)))
+    if (!page) throw new NotFoundError()
+  }
+  /** Position between a row and the next one; the whole list is renumbered when there is no room left. */
+  const positionAfter = async (databaseId: string, afterId: string | null, skip?: string): Promise<number> => {
+    const read = async () => (await tx.select({ id: databaseRows.id, position: databaseRows.position }).from(databaseRows).where(rowsOf(databaseId)).orderBy(...order)).filter(row => row.id !== skip)
+    for (let attempt = 0; ; attempt++) {
+      const rows = await read()
+      const index = afterId ? rows.findIndex(row => row.id === afterId) : -1
+      if (afterId && index < 0) return (rows.at(-1)?.position ?? 0) + 1
+      const before = rows[index]?.position
+      const next = rows[index + 1]?.position
+      if (before === undefined) return (next ?? 1) - 1
+      if (next === undefined) return before + 1
+      if (next - before > MIN_GAP || attempt) return (before + next) / 2
+      await tx.execute(sql`
+        update database_rows r set position = n.position from (
+          select id, row_number() over (order by position, created_at, id) as position from database_rows where team_id = ${teamId} and database_id = ${databaseId}
+        ) n where r.id = n.id and r.team_id = ${teamId}`)
+    }
+  }
+  const last = async (databaseId: string) => {
+    const [row] = await tx.select({ last: sql<number>`coalesce(max(${databaseRows.position}), 0)` }).from(databaseRows).where(rowsOf(databaseId))
+    return Number(row?.last ?? 0) + 1
+  }
+
+  return {
+    /** Databases of live pages. */
+    list: (): Promise<DatabaseSummary[]> =>
+      tx.select(summary).from(databases)
+        .innerJoin(pages, and(eq(pages.teamId, databases.teamId), eq(pages.id, databases.pageId)))
+        .where(and(eq(databases.teamId, teamId), isNull(pages.deletedAt)))
+        .orderBy(asc(databases.title)),
+
+    async get(id: string): Promise<DatabaseContent> {
+      const { deletedAt, ...database } = await find(id)
+      const rows = await tx.select(rowColumns).from(databaseRows).where(rowsOf(id)).orderBy(...order)
+      return { ...database, readOnly: deletedAt !== null, rows }
+    },
+
+    /** Safe to send twice: the second call returns what the first one created. */
+    async create(input: NewDatabase): Promise<void> {
+      const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), eq(pages.id, input.pageId), isNull(pages.deletedAt)))
+      if (!page) throw new NotFoundError()
+      const fields = input.fields.map(sanitizeField)
+      if (!fields.length || fields.length > LIMITS.fields || fields.some(field => !field) || fields[0]!.type !== 'text') throw new InvalidError()
+      const known = fields as Field[]
+      for (const field of known) await checkRoot(field)
+      const views = input.views.map(view => sanitizeView(view, known))
+      if (!views.length || views.length > LIMITS.views || views.some(view => !view)) throw new InvalidError()
+      if (new Set(known.map(field => field.id)).size !== known.length || new Set(views.map(view => view!.id)).size !== views.length) throw new InvalidError()
+      await tx.insert(databases).values({ ...input, teamId, fields: known, views: views as View[] }).onConflictDoNothing()
+      await find(input.id)
+    },
+
+    async update(id: string, patch: { title?: string, icon?: string, color?: string }): Promise<void> {
+      await writable(id, 'update')
+      await touch(id, patch)
+    },
+
+    async remove(id: string): Promise<void> {
+      await writable(id, 'update')
+      await tx.delete(databases).where(own(id))
+    },
+
+    /** Adds or replaces a field. Existing values follow a change of type, as far as they can be read in the new one. */
+    async putField(id: string, input: unknown, index?: number, removedOptions: string[] = []): Promise<void> {
+      const field = sanitizeField(input)
+      if (!field) throw new InvalidError()
+      const { fields, views } = await writable(id, 'update')
+      await checkRoot(field)
+      const at = fields.findIndex(item => item.id === field.id)
+      if (at === 0 && field.type !== 'text') throw new InvalidError()
+      if (at < 0 && fields.length >= LIMITS.fields) throw new ConflictError('too_many_fields')
+      const previous = fields[at]
+      const next = fields.filter(item => item.id !== field.id)
+      // Nothing goes before the title field.
+      const target = at === 0 ? 0 : Math.max(1, Math.min(index ?? (at < 0 ? next.length : at), next.length))
+      next.splice(target, 0, field)
+
+      // Options disappear only when asked: someone else may have added one meanwhile.
+      if (previous?.type === field.type && field.options) {
+        field.options.push(...(previous.options ?? []).filter(option => !removedOptions.includes(option.id) && !field.options!.some(item => item.id === option.id)))
+        field.options = field.options.filter(option => !removedOptions.includes(option.id))
+        if (field.options.length > LIMITS.options) throw new ConflictError('too_many_options')
+      }
+
+      const optionsChanged = previous?.options?.some(option => !field.options?.some(item => item.id === option.id))
+      if (previous && (previous.type !== field.type || optionsChanged)) {
+        const rows = await tx.select(rowColumns).from(databaseRows).where(and(rowsOf(id), sql`${databaseRows.values} ? ${field.id}`))
+        const selecting = field.type === 'select' || field.type === 'multiSelect'
+        if (selecting && previous.type === 'text' && !field.options?.length) {
+          const names = [...new Set(rows.flatMap((row) => {
+            const text = String(row.values[field.id])
+            return (field.type === 'select' ? [text] : text.split(',')).map(name => name.trim().slice(0, LIMITS.name)).filter(Boolean)
+          }))].slice(0, LIMITS.options)
+          field.options = names.map((name, i) => ({ id: crypto.randomUUID(), name, color: OPTION_COLORS[i % OPTION_COLORS.length]! }))
+        }
+        for (const row of rows) {
+          const current = row.values[field.id]!
+          const kept = field.options ?? []
+          const value = previous.type === field.type
+            ? Array.isArray(current) ? current.filter(item => kept.some(option => option.id === item)) : kept.some(option => option.id === current) ? current : null
+            : convertValue(current, previous, field)
+          const { [field.id]: _old, ...values } = row.values
+          if (value !== null && !(Array.isArray(value) && !value.length)) values[field.id] = value
+          await tx.update(databaseRows).set({ values }).where(ownRow(id, row.id))
+        }
+      }
+      await touch(id, { fields: next, views: views.map(view => sanitizeView(view, next)!) })
+    },
+
+    async removeField(id: string, fieldId: string): Promise<void> {
+      const { fields, views } = await writable(id, 'update')
+      const at = fields.findIndex(field => field.id === fieldId)
+      if (at < 0) return
+      if (at === 0) throw new ConflictError('title_field')
+      const next = fields.filter(field => field.id !== fieldId)
+      await touch(id, { fields: next, views: views.map(view => sanitizeView(view, next)!) })
+      await tx.update(databaseRows).set({ values: sql`${databaseRows.values} - ${fieldId}::text` }).where(rowsOf(id))
+    },
+
+    async putView(id: string, input: unknown, index?: number): Promise<void> {
+      const { fields, views } = await writable(id, 'update')
+      const view = sanitizeView(input, fields)
+      if (!view) throw new InvalidError()
+      const at = views.findIndex(item => item.id === view.id)
+      if (at < 0 && views.length >= LIMITS.views) throw new ConflictError('too_many_views')
+      const next = views.filter(item => item.id !== view.id)
+      next.splice(Math.max(0, Math.min(index ?? (at < 0 ? next.length : at), next.length)), 0, view)
+      await touch(id, { views: next })
+    },
+
+    async removeView(id: string, viewId: string): Promise<void> {
+      const { views } = await writable(id, 'update')
+      if (!views.some(view => view.id === viewId)) return
+      if (views.length === 1) throw new ConflictError('last_view')
+      await touch(id, { views: views.filter(view => view.id !== viewId) })
+    },
+
+    /** `afterId`: undefined is the end, null the beginning. Safe to send twice. */
+    async insertRow(id: string, input: { id: string, values: Record<string, unknown>, afterId?: string | null }): Promise<Row> {
+      const { fields } = await writable(id, 'update')
+      const [existing] = await tx.select(rowColumns).from(databaseRows).where(ownRow(id, input.id))
+      if (existing) return existing
+      const [count] = await tx.select({ total: sql<number>`count(*)::int` }).from(databaseRows).where(rowsOf(id))
+      if ((count?.total ?? 0) >= LIMITS.rows) throw new ConflictError('too_many_rows')
+      const { values } = await checkedValues(fields, input.values)
+      const position = input.afterId === undefined ? await last(id) : await positionAfter(id, input.afterId)
+      const [row] = await tx.insert(databaseRows).values({ id: input.id, teamId, databaseId: id, position, values }).onConflictDoNothing().returning(rowColumns)
+      if (!row) throw new NotFoundError()
+      await touch(id)
+      return row
+    },
+
+    /** Only the given cells change: two people can edit two cells of the same row. */
+    async updateRow(id: string, rowId: string, input: Record<string, unknown>): Promise<Row> {
+      const { fields } = await writable(id, 'share')
+      const { values, cleared } = await checkedValues(fields, input)
+      let merged = sql`${databaseRows.values} || ${JSON.stringify(values)}::jsonb`
+      for (const fieldId of cleared) merged = sql`(${merged}) - ${fieldId}::text`
+      const [row] = await tx.update(databaseRows).set({ values: merged, updatedAt: new Date() }).where(ownRow(id, rowId)).returning(rowColumns)
+      if (!row) throw new NotFoundError()
+      return row
+    },
+
+    async moveRow(id: string, rowId: string, afterId: string | null): Promise<void> {
+      await writable(id, 'update')
+      const [row] = await tx.select({ id: databaseRows.id }).from(databaseRows).where(ownRow(id, rowId))
+      if (!row) throw new NotFoundError()
+      await tx.update(databaseRows).set({ position: await positionAfter(id, afterId, rowId) }).where(ownRow(id, rowId))
+    },
+
+    /** Deleting twice is not an error: the request may have been sent again. */
+    async removeRow(id: string, rowId: string): Promise<void> {
+      await writable(id, 'update')
+      await tx.delete(databaseRows).where(ownRow(id, rowId))
+    },
+  }
+}
