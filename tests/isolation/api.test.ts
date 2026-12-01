@@ -35,6 +35,9 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/[id]/index.delete.ts': { method: 'DELETE', path: () => `/pages/${page}` },
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
+  'members/index.get.ts': { method: 'GET', path: () => '/members' },
+  'search.get.ts': { method: 'GET', path: () => '/search?q=secret' },
+  'unfurl.post.ts': { method: 'POST', path: () => '/unfurl', body: () => ({ url: 'https://example.com' }) },
   'trash/index.get.ts': { method: 'GET', path: () => '/trash' },
   'trash/[id]/restore.post.ts': { method: 'POST', path: () => `/trash/${trashed}/restore` },
   'trash/[id]/index.delete.ts': { method: 'DELETE', path: () => `/trash/${trashed}` },
@@ -42,7 +45,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {
@@ -96,6 +99,43 @@ describe('isolation between teams', () => {
     await b.request('DELETE', b.api(`/trash/${other}`))
   })
 
+  it('search, members and link previews stay inside the team', async () => {
+    expect((await b.request('GET', b.api('/search?q=secr'))).data).toMatchObject([{ id: page }])
+    expect((await a.request('GET', a.api('/search?q=secret'))).data).toEqual([])
+    expect((await a.request('GET', a.api('/members'))).data).toEqual([{ id: a.user.id, name: 'alice' }])
+    expect((await a.request('POST', a.api('/unfurl'), { url: 'javascript:alert(1)' })).status).toBe(422)
+    expect((await a.request('POST', a.api('/unfurl'), { url: `${baseUrl}/api/health` })).data).toEqual({ preview: null })
+  })
+
+  it('an outdated tab gets no collab token', async () => {
+    for (const body of [undefined, {}, { schemaVersion: 1 }, { schemaVersion: '2' }]) {
+      const { status, data } = await b.request('POST', b.api(`/pages/${page}/collab-token`), body)
+      expect([status, data.data.code]).toEqual([409, 'outdated_client'])
+    }
+  })
+
+  it('only images and videos are ever shown inline', async () => {
+    const disposition = async (filename: string, mime: string, query = '') => {
+      const content = Buffer.from('<script>alert(1)</script>')
+      const { data } = await b.request('POST', b.api('/files'), { pageId: page, filename, mime, size: content.length })
+      await fetch(data.uploadUrl, { method: 'PUT', body: content, headers: { 'content-type': mime } })
+      await b.request('POST', b.api(`/files/${data.id}/confirm`))
+      const location = (await b.request('GET', b.api(`/files/${data.id}${query}`))).headers.get('location')!
+      return (await fetch(location)).headers.get('content-disposition')!
+    }
+    for (const [name, mime] of [['a.html', 'text/html'], ['a.svg', 'image/svg+xml'], ['a.pdf', 'application/pdf'], ['été.txt', 'text/plain']] as const) {
+      expect(await disposition(name, mime)).toMatch(/^attachment; filename\*=UTF-8''/)
+    }
+    expect(await disposition('a.png', 'image/png')).toMatch(/^inline/)
+    expect(await disposition('a.mp4', 'video/mp4')).toMatch(/^inline/)
+    expect(await disposition('a.png', 'image/png', '?download')).toMatch(/^attachment/)
+    const create = async (body: object) => (await b.request('POST', b.api('/files'), { pageId: page, filename: 'a', mime: 'image/png', size: 1, ...body })).status
+    expect(await create({ size: 30 * 1024 * 1024 })).toBe(422)
+    expect(await create({ size: 30 * 1024 * 1024, mime: 'application/zip' })).toBe(200)
+    expect(await create({ size: 201 * 1024 * 1024, mime: 'application/zip' })).toBe(422)
+    expect(await create({ mime: 'text/html; charset=x' })).toBe(422)
+  })
+
   it('replacing or removing a cover deletes its file', async () => {
     const own = (await a.request('POST', a.api('/pages'), {})).data.id
     const upload = async () => {
@@ -142,6 +182,42 @@ describe('isolation between teams', () => {
     expect(put.status).toBe(403)
     expect((await b.request('POST', b.api(`/files/${data.id}/confirm`))).status).toBe(409)
     expect((await b.request('GET', b.api(`/files/${data.id}`))).status).toBe(404)
+  })
+})
+
+describe('search', () => {
+  const create = async (title: string, text = '') => (await a.request('POST', a.api('/pages'), {
+    title, content: { type: 'doc', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] },
+  })).data.id as string
+  const search = async (q: string) => (await a.request('GET', a.api(`/search?q=${encodeURIComponent(q)}`))).data as { id: string, snippet: string }[]
+
+  it('ignores accents, finds prefixes, ranks titles first, leaves the trash out', async () => {
+    const inText = await create('Autre chose', 'Les sauvegardes partent chaque nuit vers le NAS à Zanzibar.')
+    const inTitle = await create('Procédure Zanzibar')
+    const gone = await create('Zanzibar jetée')
+    await a.request('DELETE', a.api(`/pages/${gone}`))
+    expect((await search('zanzibar')).map(r => r.id)).toEqual([inTitle, inText])
+    expect((await search('procedure')).map(r => r.id)).toContain(inTitle)
+    expect((await search('zanzi')).map(r => r.id)).toEqual([inTitle, inText])
+    expect((await search('sauvegardes nuit'))[0]).toMatchObject({ id: inText })
+    expect((await search('zanzibar'))[1]!.snippet).toContain('\u0001Zanzibar\u0002')
+    expect(await search('sauvegardes introuvable')).toEqual([])
+    await a.request('DELETE', a.api(`/trash/${gone}`))
+  })
+  it('survives any input', async () => {
+    for (const q of ['', ' ', '\'', '!!', 'a & | b:*', '%', '_', '\\', '<script>', '()', '\u0000', 'é'.repeat(500)]) {
+      expect((await a.request('GET', a.api(`/search?q=${encodeURIComponent(q)}`))).status, q).toBe(200)
+    }
+  })
+})
+
+describe('import', () => {
+  const create = (content: unknown) => a.request('POST', a.api('/pages'), { title: 'x', content })
+  it('checks the document against the schema', async () => {
+    for (const content of [{}, { type: 'paragraph' }, { type: 'doc' }, { type: 'doc', content: [] }, { type: 'doc', content: [{ type: 'script' }] }, { type: 'doc', content: 'x' }, { type: 'doc', content: [{ type: 'text', text: 'x' }] }, { type: 'doc', content: [null] }]) {
+      expect((await create(content)).status, JSON.stringify(content)).toBe(422)
+    }
+    expect((await create({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ok' }] }] })).status).toBe(200)
   })
 })
 

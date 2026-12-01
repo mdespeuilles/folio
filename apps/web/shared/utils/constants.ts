@@ -16,5 +16,11 @@ export const PAGE_ICONS = [
 export const PAGE_ICON_NAMES = [...PAGE_ICONS] as [string, ...string[]]
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'] as const
+export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime'] as const
+export const isImageType = (type: string) => (IMAGE_TYPES as readonly string[]).includes(type)
+export const isVideoType = (type: string) => (VIDEO_TYPES as readonly string[]).includes(type)
+/** Images. */
 export const MAX_FILE_SIZE = 25 * 1024 * 1024
+/** Attachments and videos. */
+export const MAX_ATTACHMENT_SIZE = 200 * 1024 * 1024
 export const MIN_PASSWORD_LENGTH = 10

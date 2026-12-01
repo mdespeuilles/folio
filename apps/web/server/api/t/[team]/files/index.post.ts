@@ -5,9 +5,9 @@ import { z } from 'zod'
 const schema = z.object({
   pageId: z.uuid(),
   filename: z.string().trim().min(1).max(255),
-  mime: z.enum(IMAGE_TYPES),
-  size: z.int().min(1).max(MAX_FILE_SIZE),
-})
+  mime: z.string().max(100).regex(/^[a-z]+\/[\w.+-]+$/),
+  size: z.int().min(1).max(MAX_ATTACHMENT_SIZE),
+}).refine(file => !isImageType(file.mime) || file.size <= MAX_FILE_SIZE)
 
 export default defineTeamHandler(async (event, { team, withTeam }) => {
   const input = await body(event, schema)

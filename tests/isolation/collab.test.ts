@@ -1,6 +1,7 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider'
 import * as Y from 'yjs'
 import { afterEach, beforeAll, expect, inject, it } from 'vitest'
+import { SCHEMA_VERSION } from '../../packages/editor/src/index.ts'
 import { collabDocumentName, signCollabToken } from '../../packages/db/src/collab-token.ts'
 import { createDatabase } from '../../packages/db/src/index.ts'
 import { ApiClient } from '../support/client.ts'
@@ -36,7 +37,7 @@ const token = (client: ApiClient, teamId: string, pageId: string, options: { rea
   signCollabToken({ userId: client.user.id, teamId, pageId, role: 'owner', readOnly: options.readOnly ?? false }, options.secret ?? secret, options.ttl)
 
 it('accepts a member with the token issued by the API', async () => {
-  const { data } = await a.request('POST', a.api(`/pages/${pageA}/collab-token`))
+  const { data } = await a.request('POST', a.api(`/pages/${pageA}/collab-token`), { schemaVersion: SCHEMA_VERSION })
   const { result, document } = connect(data.name, data.token)
   expect(await result).toBe('synced')
   expect(document.getXmlFragment('default').length).toBe(1)

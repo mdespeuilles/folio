@@ -21,6 +21,12 @@ export type PageSummary = Pick<typeof pages.$inferSelect, keyof typeof summary>
 export interface PageContent { ydoc: Uint8Array, contentJson: Record<string, unknown>, contentText: string }
 export interface NewPage extends PageContent { parentId?: string | null, title?: string, icon?: string, color?: string, createdBy: string }
 
+/** `snippet` marks the matches between U+0001 and U+0002, so that the client never has to trust HTML. */
+export interface SearchResult { id: string, snippet: string }
+
+/** Prefix search on every word. Only letters and digits reach to_tsquery. */
+const toPrefixQuery = (query: string) => (query.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 12).map(word => `${word}:*`).join(' & ')
+
 /** Every query carries the team filter explicitly; RLS is only the second barrier. */
 export function pagesRepo(tx: Tx, teamId: string) {
   const own = (id: string) => and(eq(pages.teamId, teamId), eq(pages.id, id))
@@ -63,6 +69,29 @@ export function pagesRepo(tx: Tx, teamId: string) {
       tx.select(summary).from(pages)
         .where(and(eq(pages.teamId, teamId), isNull(pages.deletedAt)))
         .orderBy(asc(pages.position), asc(pages.createdAt)),
+
+    /** Best matches first: exact words in titles, then in contents. Trashed pages are left out. */
+    async search(query: string): Promise<SearchResult[]> {
+      const prefix = toPrefixQuery(query)
+      if (!prefix) return []
+      const like = `%${query.trim().replace(/[\\%_]/g, '\\$&')}%`
+      const result = await tx.execute<{ id: string, snippet: string }>(sql`
+        with q as (select to_tsquery('folio_fr', ${prefix}) as query),
+        hits as (
+          select p.id, p.content_text, p.updated_at, ts_rank(p.search, q.query) as rank,
+            (unaccent(p.title) ilike unaccent(${like})) as in_title
+          from pages p, q
+          where p.team_id = ${teamId} and p.deleted_at is null
+            and (p.search @@ q.query or unaccent(p.title) ilike unaccent(${like}))
+          order by in_title desc, rank desc, p.updated_at desc limit 30
+        )
+        select h.id, case when to_tsvector('folio_fr', left(h.content_text, 100000)) @@ q.query
+          then ts_headline('folio_fr', left(h.content_text, 100000), q.query,
+            ${'StartSel="\u0001", StopSel="\u0002", MaxFragments=1, MaxWords=22, MinWords=8'})
+          else left(h.content_text, 140) end as snippet
+        from hits h, q order by h.in_title desc, h.rank desc, h.updated_at desc`)
+      return result.rows
+    },
 
     async create(input: NewPage): Promise<PageSummary> {
       await lockTree()
