@@ -3,6 +3,10 @@ import { type Stack, startStack } from './stack.ts'
 
 export const PASSWORD = 'correct horse battery'
 
+const MAC_KEYS: Record<string, string> = { End: 'Meta+ArrowRight', Home: 'Meta+ArrowLeft' }
+/** The same gesture on a Mac: Cmd for Ctrl, and Cmd with an arrow to reach the end of a line. */
+const nativeKey = (key: string) => (process.platform === 'darwin' ? MAC_KEYS[key] ?? key.replace(/^Control\+/, 'Meta+') : key)
+
 export class Folio {
   page: Page
   constructor(page: Page) { this.page = page }
@@ -34,7 +38,8 @@ export class Folio {
   get status() { return this.page.getByTestId('sync-status') }
   async saved() { await expect(this.status).toHaveAttribute('data-status', 'saved') }
   async type(text: string) { await this.page.keyboard.type(text) }
-  async press(...keys: string[]) { for (const key of keys) await this.page.keyboard.press(key) }
+  /** Keys are written as on Linux: see `nativeKey`. */
+  async press(...keys: string[]) { for (const key of keys) await this.page.keyboard.press(nativeKey(key)) }
 
   /** Types "/query" and validates the first entry. */
   async slash(query: string) {

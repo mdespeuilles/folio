@@ -8,5 +8,9 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   reporter: [['list']],
   use: { baseURL: 'http://localhost:3200', trace: 'retain-on-failure', locale: 'fr-FR', permissions: ['clipboard-read', 'clipboard-write'] },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } }],
+  projects: [{
+    name: 'chromium',
+    // The real browser, not the Windows one this device claims to be: shortcuts follow the system.
+    use: { ...devices['Desktop Chrome'], userAgent: undefined, viewport: { width: 1280, height: 900 } },
+  }],
 })
