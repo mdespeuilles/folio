@@ -24,3 +24,4 @@ export const MAX_FILE_SIZE = 25 * 1024 * 1024
 /** Attachments and videos. */
 export const MAX_ATTACHMENT_SIZE = 200 * 1024 * 1024
 export const MIN_PASSWORD_LENGTH = 10
+export const MIN_SHARE_PASSWORD_LENGTH = 6

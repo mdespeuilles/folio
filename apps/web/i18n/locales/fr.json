@@ -46,7 +46,9 @@
     "too_many_views": "Une base a 20 vues au maximum.",
     "too_many_options": "Un champ a 200 options au maximum.",
     "too_many_rows": "Une base a 5 000 lignes au maximum.",
-    "last_view": "Une base garde au moins une vue."
+    "last_view": "Une base garde au moins une vue.",
+    "wrong_password": "Mot de passe incorrect.",
+    "forbidden_role": "Seuls le propriétaire et les administrateurs de l'équipe peuvent faire cela."
   },
   "auth": {
     "login": "Se connecter",
@@ -667,5 +669,50 @@
       "removed": "Ligne supprimée"
     },
     "summary": "{count} · les lignes ne sont pas des pages, les champs « Page » pointent vers des pages"
+  },
+  "public": {
+    "lockedTitle": "Cette page est protégée",
+    "lockedBy": "« {title} » est partagée par {author}. Saisissez le mot de passe pour la lire.",
+    "locked": "« {title} » est protégée. Saisissez le mot de passe pour la lire.",
+    "unlock": "Accéder à la page",
+    "notIndexed": "Page non indexée par les moteurs de recherche.",
+    "publishedWith": "Publié avec Folio",
+    "initial": "F",
+    "privatePage": "Page privée",
+    "privateDatabase": "Base de données privée",
+    "subpages": "Sous-pages"
+  },
+  "share": {
+    "button": "Partager",
+    "public": "Publique",
+    "isPublic": "Cette page est visible sur le web",
+    "title": "Partager la page",
+    "help": "Lien public de la page",
+    "publish": "Publier sur le web",
+    "publishHelp": "Toute personne disposant du lien peut lire la page.",
+    "adminsOnly": "Seuls le propriétaire et les administrateurs peuvent modifier le lien public.",
+    "inherited": "Cette page est aussi visible par le lien public de « {title} ».",
+    "link": "Lien public",
+    "noindex": "Masquer des moteurs de recherche",
+    "noindexHelp": "Ajoute l'en-tête noindex, nofollow à la page.",
+    "password": "Protéger par mot de passe",
+    "passwordHelp": "Demandé une fois par visiteur, puis mémorisé 30 jours.",
+    "passwordNew": "{n} caractères minimum",
+    "passwordChange": "Nouveau mot de passe",
+    "passwordSaved": "Mot de passe enregistré",
+    "notProtectedYet": "La page n'est pas encore protégée : enregistrez un mot de passe.",
+    "generate": "Générer",
+    "children": "Inclure les sous-pages",
+    "childrenHelp": "Les pages enfants deviennent visibles avec ce lien.",
+    "expiry": "Expiration du lien",
+    "never": "Jamais",
+    "inDays": "Dans {n} jour | Dans {n} jours",
+    "expired": "Ce lien a expiré : choisissez une autre date pour le rouvrir.",
+    "revoke": "Révoquer le lien",
+    "revokeTitle": "Révoquer ce lien ?",
+    "revokeHelp": "Le lien actuel cessera de fonctionner pour toujours. Publier à nouveau créera un autre lien.",
+    "revokeAction": "Révoquer",
+    "revoked": "Lien révoqué",
+    "view": "Voir la page publique"
   }
 }

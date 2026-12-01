@@ -119,6 +119,20 @@ function onCoverPicked(event: Event) {
   if (file) changeCover(file)
 }
 
+const share = ref<ShareInfo | null>(null)
+const shareOpen = ref(false)
+const isPublic = computed(() => {
+  const own = share.value?.share
+  return !!share.value?.inheritedFrom.length || (!!own?.enabled && (!own.expiresAt || new Date(own.expiresAt).getTime() > Date.now()))
+})
+const loadShare = async () => { share.value = await $fetch<ShareInfo>(`/api/t/${slug.value}/pages/${props.page.id}/share`) }
+async function openShare() {
+  try { await loadShare() }
+  catch (e) { show(e); return }
+  shareOpen.value = true
+}
+onMounted(() => { if (!props.readonly) loadShare().catch(() => {}) })
+
 async function runExport(format: ExportFormat) {
   const editor = pageEditor.value?.editor
   if (!editor) return
@@ -164,6 +178,12 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
       <span role="status" class="flex items-center gap-1.5 text-xs" :class="['offline', 'denied', 'outdated'].includes(status) ? 'text-error' : 'text-muted'" data-testid="sync-status" :data-status="status">
         <UIcon :name="STATUS_ICONS[status]" class="size-4" :class="{ 'animate-spin': status === 'connecting' }" />{{ t(`sync.${status}`) }}
       </span>
+      <UButton
+        v-if="!readonly" size="sm" :color="isPublic ? 'success' : 'neutral'" variant="ghost" :icon="isPublic ? 'i-lucide-globe' : 'i-lucide-share-2'" :title="isPublic ? t('share.isPublic') : undefined" data-testid="share-button"
+        @click="openShare"
+      >
+        {{ t(isPublic ? 'share.public' : 'share.button') }}
+      </UButton>
       <UButton
         v-if="!readonly" icon="i-lucide-star" :color="isFavorite(page.id) ? 'warning' : 'neutral'" variant="ghost" :aria-pressed="isFavorite(page.id)"
         :aria-label="t(isFavorite(page.id) ? 'favorites.remove' : 'favorites.add')" :title="t(isFavorite(page.id) ? 'favorites.remove' : 'favorites.add')" :ui="{ leadingIcon: isFavorite(page.id) ? '[&_path]:fill-current' : '' }" @click="toggleFavorite(page.id)"
@@ -215,6 +235,7 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
         </div>
       </article>
     </div>
+    <ShareModal v-model:open="shareOpen" v-model:state="share" :page-id="page.id" />
     <MovePageModal v-if="moveOpen" v-model:open="moveOpen" :page-id="page.id" />
   </div>
 </template>

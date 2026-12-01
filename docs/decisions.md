@@ -111,3 +111,22 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 
 ### Export
 - Markdown : le bloc devient un tableau. JSON : les bases affichées sont jointes en entier. CSV : les lignes de la vue, telles que filtrées et triées. Les nombres et les dates gardent une forme neutre (`1200.5`, `2026-12-12`).
+
+## Étape 4
+
+### Liens publics
+- Le slug fait 130 bits aléatoires et ne contient pas le titre (contrairement à l'exemple de la maquette) : le lien d'une page protégée ne dit rien d'elle.
+- Le visiteur n'a pas d'équipe. Une politique RLS de lecture, limitée au slug présenté (`app.share_slug`), trouve le partage ; tout le reste passe ensuite par `withTeam`. Rien ne peut être listé.
+- Un seul lien actif par page. « Publier » désactivé garde le lien ; « Révoquer » l'abandonne pour toujours.
+- Inconnu, désactivé, révoqué, expiré, page à la corbeille : la même 404, avec `noindex`, même pour un lien protégé. Une page restaurée redevient publique avec son lien.
+- Le propriétaire et les administrateurs gèrent les liens (403 sinon). Les autres membres voient qu'une page est publique.
+
+### Ce que reçoit le visiteur
+- `publicDocument` (packages/editor) recopie le document depuis une liste blanche de nœuds, de marques et d'attributs : ce qui n'y est pas ne sort pas. Les ids de personnes, les images externes et les liens dangereux sont retirés ; une page non visible devient « Page privée », sans titre ni id.
+- Une base n'est visible que si sa page hôte l'est. Seule sa première vue sort : ni champs masqués, ni lignes filtrées, ni options inutilisées.
+- Un fichier n'est servi que si la page publique l'affiche, par une URL signée de 5 minutes (1 heure pour une vidéo).
+- La page est rendue par le serveur, sans charger l'éditeur, et n'appelle aucune route de l'équipe.
+
+### Mot de passe
+- argon2 ; 10 essais par visiteur et 300 au total par quart d'heure. Le cookie (30 jours, HttpOnly) est signé avec `NUXT_APP_SECRET` et dépend du mot de passe : le changer verrouille la page pour tous.
+- Le titre de la page et le nom de l'auteur s'affichent avant le mot de passe, comme sur la maquette.

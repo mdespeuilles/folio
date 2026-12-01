@@ -46,7 +46,9 @@
     "too_many_views": "A database has at most 20 views.",
     "too_many_options": "A field has at most 200 options.",
     "too_many_rows": "A database has at most 5,000 rows.",
-    "last_view": "A database keeps at least one view."
+    "last_view": "A database keeps at least one view.",
+    "wrong_password": "Wrong password.",
+    "forbidden_role": "Only the owner and the admins of the team can do this."
   },
   "auth": {
     "login": "Sign in",
@@ -667,5 +669,50 @@
       "removed": "Row deleted"
     },
     "summary": "{count} · rows are not pages, “Page” fields point to pages"
+  },
+  "public": {
+    "lockedTitle": "This page is protected",
+    "lockedBy": "“{title}” is shared by {author}. Enter the password to read it.",
+    "locked": "“{title}” is protected. Enter the password to read it.",
+    "unlock": "Open the page",
+    "notIndexed": "Page not indexed by search engines.",
+    "publishedWith": "Published with Folio",
+    "initial": "F",
+    "privatePage": "Private page",
+    "privateDatabase": "Private database",
+    "subpages": "Sub-pages"
+  },
+  "share": {
+    "button": "Share",
+    "public": "Public",
+    "isPublic": "This page is visible on the web",
+    "title": "Share page",
+    "help": "Public link of the page",
+    "publish": "Publish to the web",
+    "publishHelp": "Anyone with the link can read the page.",
+    "adminsOnly": "Only the owner and the admins can change the public link.",
+    "inherited": "This page is also visible through the public link of “{title}”.",
+    "link": "Public link",
+    "noindex": "Hide from search engines",
+    "noindexHelp": "Adds the noindex, nofollow header to the page.",
+    "password": "Protect with a password",
+    "passwordHelp": "Asked once per visitor, then remembered for 30 days.",
+    "passwordNew": "At least {n} characters",
+    "passwordChange": "New password",
+    "passwordSaved": "Password saved",
+    "notProtectedYet": "The page is not protected yet: save a password.",
+    "generate": "Generate",
+    "children": "Include sub-pages",
+    "childrenHelp": "Child pages become visible with this link.",
+    "expiry": "Link expiry",
+    "never": "Never",
+    "inDays": "In {n} day | In {n} days",
+    "expired": "This link has expired: choose another date to open it again.",
+    "revoke": "Revoke link",
+    "revokeTitle": "Revoke this link?",
+    "revokeHelp": "The current link will stop working for good. Publishing again will create another link.",
+    "revokeAction": "Revoke",
+    "revoked": "Link revoked",
+    "view": "View public page"
   }
 }

@@ -164,3 +164,13 @@ body:has(.folio-doc.is-side-drop) .folio-dropcursor { display: none !important; 
 .folio-doc mark[data-highlight="purple"], .folio-doc [data-block-background="purple"] { background-color: var(--bg-purple); }
 [data-text-color="pink"], .folio-doc [data-block-color="pink"] { color: var(--text-pink); }
 .folio-doc mark[data-highlight="pink"], .folio-doc [data-block-background="pink"] { background-color: var(--bg-pink); }
+
+/* Public pages */
+.folio-public { min-height: 0; padding-bottom: 0; }
+.folio-public [data-type="columns"] { gap: 48px; }
+@media (max-width: 640px) { .folio-public [data-type="columns"] { gap: 0; } }
+.folio-details > summary { display: flex; gap: 8px; list-style: none; font-weight: 500; cursor: pointer; }
+.folio-details > summary::-webkit-details-marker { display: none; }
+.folio-details > summary::before { content: ''; flex: none; align-self: center; border-left: 7px solid #3D404F; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform 120ms; }
+.folio-details[open] > summary::before { transform: rotate(90deg); }
+.folio-details > [data-type="detailsContent"] { padding-left: 22px; }
