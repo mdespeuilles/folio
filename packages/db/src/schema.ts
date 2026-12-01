@@ -145,11 +145,15 @@ export const databaseRows = pgTable('database_rows', {
   databaseId: uuid('database_id').notNull(),
   position: doublePrecision('position').notNull(),
   values: jsonb('values').$type<RowValues>().notNull(),
+  /** Values as text, kept by the repository: feeds the search index. */
+  searchText: text('search_text').notNull().default(''),
+  search: tsvector('search').generatedAlwaysAs(sql`to_tsvector('folio_fr'::regconfig, search_text)`),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   foreignKey({ name: 'database_rows_database_fk', columns: [t.teamId, t.databaseId], foreignColumns: [databases.teamId, databases.id] }).onDelete('cascade'),
   index('database_rows_team_database_idx').on(t.teamId, t.databaseId, t.position),
+  index('database_rows_search_idx').using('gin', t.search),
 ])
 
 /** Public link to a page. A revoked link never comes back: publishing again makes another one. */
@@ -169,4 +173,21 @@ export const shares = pgTable('shares', {
 }, t => [
   foreignKey({ name: 'shares_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
   uniqueIndex('shares_active_page_key').on(t.teamId, t.pageId).where(sql`${t.revokedAt} is null`),
+])
+
+/** Access of a program (MCP) to one team, on behalf of a member: it disappears with them. Only the hash is stored. */
+export const apiTokens = pgTable('api_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** First characters, to recognize it. */
+  hint: text('hint').notNull(),
+  scopes: text('scopes').array().notNull(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({ name: 'api_tokens_member_fk', columns: [t.teamId, t.userId], foreignColumns: [teamMembers.teamId, teamMembers.userId] }).onDelete('cascade'),
+  index('api_tokens_team_idx').on(t.teamId, t.userId),
 ])

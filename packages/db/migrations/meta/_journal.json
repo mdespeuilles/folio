@@ -57,6 +57,13 @@
       "when": 1796128003538,
       "tag": "0007_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796129511131,
+      "tag": "0008_row_search_and_api_tokens",
+      "breakpoints": true
     }
   ]
 }

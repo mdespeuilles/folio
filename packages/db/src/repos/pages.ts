@@ -3,6 +3,7 @@ import type { Tx } from '../client.ts'
 import { ConflictError, NotFoundError } from '../errors.ts'
 import { files, pages } from '../schema.ts'
 import { handOverDatabases } from './databases.ts'
+import { toPrefixQuery } from './search.ts'
 
 const summary = {
   id: pages.id,
@@ -24,9 +25,6 @@ export interface NewPage extends PageContent { parentId?: string | null, title?:
 
 /** `snippet` marks the matches between U+0001 and U+0002, so that the client never has to trust HTML. */
 export interface SearchResult { id: string, snippet: string }
-
-/** Prefix search on every word. Only letters and digits reach to_tsquery. */
-const toPrefixQuery = (query: string) => (query.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 12).map(word => `${word}:*`).join(' & ')
 
 /** Every query carries the team filter explicitly; RLS is only the second barrier. */
 export function pagesRepo(tx: Tx, teamId: string) {

@@ -1,12 +1,15 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Tx } from '../client.ts'
 import { ConflictError, InvalidError, NotFoundError } from '../errors.ts'
-import { convertValue, type Field, LIMITS, normalizeValue, OPTION_COLORS, type Row, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
+import { convertValue, type Field, LIMITS, normalizeValue, OPTION_COLORS, type Row, rowSearchText, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
 import { databaseRows, databases, pages } from '../schema.ts'
+import { toPrefixQuery } from './search.ts'
 
 const summary = { id: databases.id, pageId: databases.pageId, title: databases.title, icon: databases.icon, color: databases.color }
 export type DatabaseSummary = Pick<typeof databases.$inferSelect, keyof typeof summary>
 export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[] }
+/** `snippet` marks the matches between U+0001 and U+0002, as for pages. */
+export interface RowResult { id: string, databaseId: string, databaseTitle: string, icon: string, color: string, title: string, snippet: string }
 export interface NewDatabase { id: string, pageId: string, title: string, icon?: string, color?: string, fields: unknown[], views: unknown[] }
 
 const rowColumns = { id: databaseRows.id, position: databaseRows.position, values: databaseRows.values }
@@ -108,6 +111,26 @@ export function databasesRepo(tx: Tx, teamId: string) {
         .where(and(eq(databases.teamId, teamId), isNull(pages.deletedAt)))
         .orderBy(asc(databases.title)),
 
+    /** Rows that contain every word, by prefix and without accents. Those of trashed pages are left out. */
+    async search(query: string): Promise<RowResult[]> {
+      const prefix = toPrefixQuery(query)
+      if (!prefix) return []
+      const result = await tx.execute<RowResult & Record<string, unknown>>(sql`
+        with q as (select to_tsquery('folio_fr', ${prefix}) as query),
+        hits as (
+          select r.id, r.database_id, r.search_text, r.updated_at, d.title as database_title, d.icon, d.color, coalesce(r.values->>(d.fields->0->>'id'), '') as title, ts_rank(r.search, q.query) as rank
+          from database_rows r
+          join databases d on d.id = r.database_id and d.team_id = r.team_id
+          join pages p on p.id = d.page_id and p.team_id = d.team_id, q
+          where r.team_id = ${teamId} and p.deleted_at is null and r.search @@ q.query
+          order by rank desc, r.updated_at desc limit 20
+        )
+        select h.id, h.database_id as "databaseId", h.database_title as "databaseTitle", h.icon, h.color, left(h.title, 300) as title,
+          ts_headline('folio_fr', translate(h.search_text, E'\n', ' '), q.query, ${'StartSel="\u0001", StopSel="\u0002", MaxFragments=1, MaxWords=22, MinWords=8'}) as snippet
+        from hits h, q order by h.rank desc, h.updated_at desc`)
+      return result.rows
+    },
+
     async get(id: string): Promise<DatabaseContent> {
       const { deletedAt, ...database } = await find(id)
       const rows = await tx.select(rowColumns).from(databaseRows).where(rowsOf(id)).orderBy(...order)
@@ -162,7 +185,8 @@ export function databasesRepo(tx: Tx, teamId: string) {
       }
 
       const optionsChanged = previous?.options?.some(option => !field.options?.some(item => item.id === option.id))
-      if (previous && (previous.type !== field.type || optionsChanged)) {
+      const renamed = previous?.options?.some(option => field.options?.some(item => item.id === option.id && item.name !== option.name))
+      if (previous && (previous.type !== field.type || optionsChanged || renamed)) {
         const rows = await tx.select(rowColumns).from(databaseRows).where(and(rowsOf(id), sql`${databaseRows.values} ? ${field.id}`))
         const selecting = field.type === 'select' || field.type === 'multiSelect'
         if (selecting && previous.type === 'text' && !field.options?.length) {
@@ -180,7 +204,7 @@ export function databasesRepo(tx: Tx, teamId: string) {
             : convertValue(current, previous, field)
           const { [field.id]: _old, ...values } = row.values
           if (value !== null && !(Array.isArray(value) && !value.length)) values[field.id] = value
-          await tx.update(databaseRows).set({ values }).where(ownRow(id, row.id))
+          await tx.update(databaseRows).set({ values, searchText: rowSearchText(next, values) }).where(ownRow(id, row.id))
         }
       }
       await touch(id, { fields: next, views: views.map(view => sanitizeView(view, next)!) })
@@ -193,7 +217,8 @@ export function databasesRepo(tx: Tx, teamId: string) {
       if (at === 0) throw new ConflictError('title_field')
       const next = fields.filter(field => field.id !== fieldId)
       await touch(id, { fields: next, views: views.map(view => sanitizeView(view, next)!) })
-      await tx.update(databaseRows).set({ values: sql`${databaseRows.values} - ${fieldId}::text` }).where(rowsOf(id))
+      const rows = await tx.update(databaseRows).set({ values: sql`${databaseRows.values} - ${fieldId}::text` }).where(and(rowsOf(id), sql`${databaseRows.values} ? ${fieldId}`)).returning(rowColumns)
+      for (const row of rows) await tx.update(databaseRows).set({ searchText: rowSearchText(next, row.values) }).where(ownRow(id, row.id))
     },
 
     async putView(id: string, input: unknown, index?: number): Promise<void> {
@@ -223,7 +248,7 @@ export function databasesRepo(tx: Tx, teamId: string) {
       if ((count?.total ?? 0) >= LIMITS.rows) throw new ConflictError('too_many_rows')
       const { values } = await checkedValues(fields, input.values)
       const position = input.afterId === undefined ? await last(id) : await positionAfter(id, input.afterId)
-      const [row] = await tx.insert(databaseRows).values({ id: input.id, teamId, databaseId: id, position, values }).onConflictDoNothing().returning(rowColumns)
+      const [row] = await tx.insert(databaseRows).values({ id: input.id, teamId, databaseId: id, position, values, searchText: rowSearchText(fields, values) }).onConflictDoNothing().returning(rowColumns)
       if (!row) throw new NotFoundError()
       await touch(id)
       return row
@@ -237,6 +262,7 @@ export function databasesRepo(tx: Tx, teamId: string) {
       for (const fieldId of cleared) merged = sql`(${merged}) - ${fieldId}::text`
       const [row] = await tx.update(databaseRows).set({ values: merged, updatedAt: new Date() }).where(ownRow(id, rowId)).returning(rowColumns)
       if (!row) throw new NotFoundError()
+      await tx.update(databaseRows).set({ searchText: rowSearchText(fields, row.values) }).where(ownRow(id, rowId))
       return row
     },
 

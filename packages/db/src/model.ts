@@ -178,6 +178,14 @@ export function valueText(field: Field, value: CellValue | undefined, labels: La
   return String(value)
 }
 
+/** What the search index keeps of a row. Linked pages are found on their own. */
+export function rowSearchText(fields: Field[], values: RowValues): string {
+  return fields.filter(field => field.type !== 'checkbox' && field.type !== 'relation').map((field) => {
+    const text = valueText(field, values[field.id])
+    return field.type === 'multiSelect' ? text.replaceAll(', ', ' ') : text
+  }).filter(Boolean).join('\n').slice(0, 20000)
+}
+
 /** Empty values always come last, whatever the direction. */
 function compare(field: Field, a: CellValue | undefined, b: CellValue | undefined, direction: Sort['direction'], labels: Labels, collator: Intl.Collator): number {
   if (field.type === 'checkbox') return (Number(a === true) - Number(b === true)) * (direction === 'asc' ? 1 : -1)
