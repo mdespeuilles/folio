@@ -30,8 +30,8 @@ Non essayés à la main, couverts par les tests automatiques : « Déconnecter �
 
 Décidé le 02/12/2026 :
 1. **Historique des versions des pages** : fait et **validé** le 02/12/2026 sur le NAS (menu « ⋯ » de la page, « Historique des versions » ; écriture par le MCP puis restauration).
-2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle à proposer d'après la documentation à jour.
-3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Dépendance et modèle à faire valider (licence, mémoire, vitesse sur le NAS) avant de les ajouter.
+2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle par défaut **Claude Opus 5.5** (`claude-opus-5-5`), changeable par `AI_MODEL` (validé le 02/12/2026).
+3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Validé le 02/12/2026 : modèle **multilingual-e5-small** (MIT, 384 dimensions) via `@huggingface/transformers` (Apache-2.0) et `onnxruntime-node` (MIT) ; image `pgvector/pgvector:pg17` (licence PostgreSQL). Point à surveiller : `sharp`, tiré par transformers, embarque libvips sous LGPL-3.0 — essayer de s'en passer, sinon le signaler à Maxence.
 
 Ensuite, l'étape 6 (IA intégrée).
 

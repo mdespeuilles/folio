@@ -189,3 +189,11 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Restaurer passe par le serveur collab comme le MCP : les onglets suivent, la page d'avant est gardée (« Avant une modification ») et la restauration aussi (« Version restaurée »). Le titre revient avec le contenu.
 - Pas d'historique pour les lignes des bases, la couverture, l'icône et la couleur. Une base dans une version s'affiche sans ses lignes.
 - Un fichier qu'une version montre n'est pas effacé quand sa page l'est définitivement : il passe à la page de la version.
+
+## Étape 6 : choix validés par Maxence le 02/12/2026
+
+- **Modèle de l'IA intégrée** : Claude Opus 5.5 (`claude-opus-5-5`) par défaut, via le SDK `ai` et `@ai-sdk/anthropic`. La clé (`ANTHROPIC_API_KEY`) et le modèle (`AI_MODEL`) sont des variables d'environnement, jamais envoyées au navigateur.
+- **Embeddings locaux** : `intfloat/multilingual-e5-small` (MIT, 118 M de paramètres, 384 dimensions, bon en français), version ONNX quantifiée, calculés dans le conteneur `web` par `@huggingface/transformers` (Apache-2.0) et `onnxruntime-node` (MIT). Aucun service externe pour la recherche sémantique. Écarté : Qwen3-Embedding-0.6B (meilleur, mais environ 4 fois plus de mémoire et 5 fois plus lent sur le NAS).
+- **pgvector** : l'image Postgres devient `pgvector/pgvector:pg17` (même Postgres, extension `vector` en plus, licence PostgreSQL). Les données sont conservées.
+- **À surveiller** : `@huggingface/transformers` dépend de `sharp`, dont les binaires libvips sont sous LGPL-3.0. Essayer de l'exclure ; sinon, le signaler avant de l'ajouter.
+
