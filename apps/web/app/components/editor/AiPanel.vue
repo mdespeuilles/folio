@@ -8,27 +8,56 @@ const { state, preview } = props.ai
 
 const root = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
-const top = ref(0)
+const box = ref({ top: 0, left: 0, right: 0 })
 const translating = ref(false)
 
-/** Under the line it writes to, or under the selection. */
+/**
+ * Fixed in the viewport, under the line it writes to or under the selection.
+ * When that line scrolls away, the panel stays pinned to the edge of the page
+ * area instead of following it, so the proposal and its buttons stay in view.
+ */
 function place() {
-  const container = root.value?.offsetParent as HTMLElement | null
-  if (!state.open || !container || props.editor.isDestroyed) return
+  const el = root.value
+  const wrap = el?.parentElement
+  if (!state.open || !el || !wrap || props.editor.isDestroyed) return
+  const main = el.closest('#main')
+  const area = main?.getBoundingClientRect()
+  const header = main?.querySelector('header.sticky')?.getBoundingClientRect()
+  const min = Math.max(area?.top ?? 0, header?.bottom ?? 0) + 8
+  const max = (area?.bottom ?? window.innerHeight) - el.offsetHeight - 8
   const at = Math.min(state.mode === 'write' ? state.from : state.to, props.editor.state.doc.content.size)
-  const coords = props.editor.view.coordsAtPos(at)
-  top.value = coords.bottom - container.getBoundingClientRect().top + 6
+  const below = props.editor.view.coordsAtPos(at).bottom + 6
+  const rect = wrap.getBoundingClientRect()
+  box.value = {
+    top: Math.max(min, Math.min(below, max)),
+    left: rect.left,
+    right: document.documentElement.clientWidth - rect.right,
+  }
 }
-watch(() => [state.open, state.from, state.to, state.output], () => nextTick(place))
-onMounted(() => window.addEventListener('resize', place))
-onBeforeUnmount(() => window.removeEventListener('resize', place))
+watch(() => [state.open, state.from, state.to, state.output, state.status], () => nextTick(place))
+let resizing: ResizeObserver | undefined
+watch(root, (el) => {
+  resizing?.disconnect()
+  if (el) (resizing ??= new ResizeObserver(place)).observe(el)
+})
+onMounted(() => {
+  window.addEventListener('resize', place)
+  window.addEventListener('scroll', place, { capture: true, passive: true })
+})
+onBeforeUnmount(() => {
+  resizing?.disconnect()
+  window.removeEventListener('resize', place)
+  window.removeEventListener('scroll', place, { capture: true })
+})
 
 watch(() => state.open, async (open) => {
   translating.value = false
   if (!open) return
   await nextTick()
-  input.value?.focus()
-  root.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  place()
+  // Without `preventScroll`, focusing would scroll the page to the panel's
+  // position before it is placed: the top of the page.
+  input.value?.focus({ preventScroll: true })
 })
 
 const asking = computed(() => state.status === 'idle' || (state.status === 'error' && !state.lastAction))
@@ -54,8 +83,8 @@ const pageUrl = (id: string) => `/t/${props.team}/p/${id}`
 <template>
   <div
     v-if="state.open" ref="root" role="dialog" :aria-label="t('ai.panel')" data-ai-panel
-    class="absolute inset-x-0 z-30 mx-auto max-w-[760px] rounded-xl border border-[#E6CCFF] bg-default shadow-[0_14px_36px_rgba(20,20,40,0.14)]"
-    :style="{ top: `${top}px` }" @keydown="onKeydown"
+    class="fixed z-30 mx-auto max-w-[760px] rounded-xl border border-[#E6CCFF] bg-default shadow-[0_14px_36px_rgba(20,20,40,0.14)]"
+    :style="{ top: `${box.top}px`, left: `${box.left}px`, right: `${box.right}px` }" @keydown="onKeydown"
   >
     <div v-if="preview" class="max-h-[50vh] overflow-y-auto border-b border-muted px-5 py-3" role="region" :aria-label="t('ai.preview')" aria-live="polite">
       <PublicDocument :content="preview" :file-url="fileUrl" :page-url="pageUrl" />

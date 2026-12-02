@@ -88,3 +88,30 @@ test('AI on a selection: an action replaces the text, Escape closes', async ({ f
   await expect(folio.editor).toHaveText('Avant. Phrase corrigée.')
   expect(await folio.blocks()).toEqual(['p'])
 })
+
+test('AI panel: opening it keeps the scroll, and it stays in view while scrolling', async ({ folio, page }) => {
+  await folio.newPage('Longue page')
+  for (let line = 1; line <= 40; line++) {
+    await folio.type(`Ligne ${line}`)
+    await folio.press('Enter')
+  }
+  const main = page.locator('#main')
+  const scrollTop = () => main.evaluate(element => element.scrollTop)
+  const before = await scrollTop()
+  expect(before).toBeGreaterThan(200)
+
+  await folio.slash('ia')
+  const panel = page.getByRole('dialog', { name: 'Assistant IA' })
+  await expect(panel).toBeInViewport()
+  expect(Math.abs(await scrollTop() - before)).toBeLessThan(80)
+  await page.keyboard.type('une conclusion')
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('button', { name: 'Accepter' })).toBeVisible()
+
+  // The line it writes to scrolls away: the panel stays on screen.
+  await main.evaluate((element) => { element.scrollTop = 0 })
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Accepter' })).toBeInViewport()
+  await panel.getByRole('button', { name: 'Accepter' }).click()
+  await expect(folio.editor.locator('h2')).toHaveText('Proposition de l\'IA')
+})
