@@ -15,7 +15,7 @@ Dernière mise à jour : 02/12/2026 (étape 5 validée). Les règles et la feuil
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
-Dernière migration : `0009_oauth`. Dernière vérification complète, le 02/12/2026 avec les champs Fichiers, Images et texte sur plusieurs lignes : lint, types, 299 tests Vitest, 70 parcours Playwright (sur macOS).
+Dernière migration : `0010_page_versions`. Dernière vérification complète, le 02/12/2026 avec les champs Fichiers, Images et texte sur plusieurs lignes : lint, types, 299 tests Vitest, 70 parcours Playwright (sur macOS).
 
 ## Étape 5 : validation
 
@@ -29,7 +29,7 @@ Non essayés à la main, couverts par les tests automatiques : « Déconnecter �
 ## À reprendre en premier
 
 Décidé le 02/12/2026 :
-1. **Historique des versions des pages** : oui, à faire en premier, avant l'IA. Migration à présenter.
+1. **Historique des versions des pages** : fait le 02/12/2026 (menu « ⋯ » de la page, « Historique des versions »), **à relire par Maxence**.
 2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle à proposer d'après la documentation à jour.
 3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Dépendance et modèle à faire valider (licence, mémoire, vitesse sur le NAS) avant de les ajouter.
 

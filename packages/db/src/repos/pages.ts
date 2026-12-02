@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Tx } from '../client.ts'
 import { ConflictError, NotFoundError } from '../errors.ts'
-import { files, pages } from '../schema.ts'
+import { files, pages, pageVersions } from '../schema.ts'
 import { databaseShowingFile, handOverDatabases } from './databases.ts'
 import { toPrefixQuery } from './search.ts'
 
@@ -208,7 +208,13 @@ export function pagesRepo(tx: Tx, teamId: string) {
           sql`${pages.id} not in ${ids}`,
           sql`${pages.contentJson}::text like ${`%${file.id}%`}`,
         )).limit(1)
-        const heirId = heir?.id ?? await databaseShowingFile(tx, teamId, file.id, ids)
+        // A version of another page may show it too: restoring it must find the file.
+        const [inVersion] = heir ? [] : await tx.select({ id: pageVersions.pageId }).from(pageVersions).where(and(
+          eq(pageVersions.teamId, teamId),
+          sql`${pageVersions.pageId} not in ${ids}`,
+          sql`${pageVersions.contentJson}::text like ${`%${file.id}%`}`,
+        )).limit(1)
+        const heirId = heir?.id ?? inVersion?.id ?? await databaseShowingFile(tx, teamId, file.id, ids)
         if (heirId) await tx.update(files).set({ pageId: heirId }).where(and(eq(files.teamId, teamId), eq(files.id, file.id)))
         else orphans.push(file.s3Key)
       }

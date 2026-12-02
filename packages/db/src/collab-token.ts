@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { TeamRole } from './schema.ts'
 
-export interface CollabClaims { userId: string, teamId: string, pageId: string, role: TeamRole, readOnly: boolean, exp: number }
+/** A program acting for the person: the MCP, a restore, later the AI. Only `web` signs tokens, so a browser never carries one. */
+export type CollabAgent = 'mcp' | 'restore' | 'ai'
+export interface CollabClaims { userId: string, teamId: string, pageId: string, role: TeamRole, readOnly: boolean, agent?: CollabAgent, exp: number }
 
 const sign = (payload: string, secret: string) => createHmac('sha256', secret).update(payload).digest()
 

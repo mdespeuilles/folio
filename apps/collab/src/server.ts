@@ -1,10 +1,11 @@
 import { Server } from '@hocuspocus/server'
 import { type Database, NotFoundError, type TeamRole } from '@folio/db'
-import { parseCollabDocumentName, verifyCollabToken } from '@folio/db/collab-token'
+import { type CollabAgent, parseCollabDocumentName, verifyCollabToken } from '@folio/db/collab-token'
 import { deriveContent } from '@folio/editor'
 import * as Y from 'yjs'
+import { createHistory } from './history.ts'
 
-export interface CollabContext { userId: string, teamId: string, pageId: string, role: TeamRole }
+export interface CollabContext { userId: string, name: string, agent?: CollabAgent, teamId: string, pageId: string, role: TeamRole }
 export interface CollabOptions { port: number, address?: string, secret: string, database: Database, debounce?: number }
 
 const STORE_RETRIES_MS = [500, 2000, 5000, 10_000]
@@ -17,6 +18,7 @@ export function createCollabServer({ port, address, secret, database, debounce =
     if (!parsed) throw new Error('invalid document name')
     return parsed
   }
+  const history = createHistory(database)
 
   return new Server<CollabContext>({
     port,
@@ -46,12 +48,32 @@ export function createCollabServer({ port, address, secret, database, debounce =
       if (!membership || membership.role === 'guest') throw new Error('forbidden')
       const page = await database.withTeam(teamId, team => team.pages.get(pageId))
       connectionConfig.readOnly = claims.readOnly || page.deletedAt !== null
-      return { userId: claims.userId, teamId, pageId, role: membership.role }
+      const user = await database.accounts.getUser(claims.userId)
+      return { userId: claims.userId, name: user?.name ?? '', ...(claims.agent && { agent: claims.agent }), teamId, pageId, role: membership.role }
     },
 
     async onLoadDocument({ documentName, document }) {
       const { teamId, pageId } = target(documentName)
-      Y.applyUpdate(document, await database.withTeam(teamId, team => team.pages.loadContent(pageId)))
+      const page = await database.withTeam(teamId, async team => ({ ydoc: await team.pages.loadContent(pageId), ...(await team.pages.get(pageId)) }))
+      Y.applyUpdate(document, page.ydoc)
+      await history.loaded(documentName, teamId, pageId, document, new Date(page.updatedAt))
+    },
+
+    async onChange({ documentName, context }) {
+      history.changed(documentName, context?.userId ? { userId: context.userId, name: context.name, agent: context.agent } : undefined)
+    },
+
+    async connected({ documentName, context, instance }) {
+      const document = instance.documents.get(documentName)
+      if (context.agent && document) await history.programConnected(documentName, document)
+    },
+
+    async onDisconnect({ documentName, context, document }) {
+      if (context?.agent) await history.programDisconnected(documentName, document, { userId: context.userId, name: context.name, agent: context.agent })
+    },
+
+    async afterUnloadDocument({ documentName }) {
+      await history.unloaded(documentName)
     },
 
     async onStoreDocument({ documentName, document }) {
@@ -59,6 +81,7 @@ export function createCollabServer({ port, address, secret, database, debounce =
       for (let attempt = 0; ; attempt++) {
         try {
           const content = deriveContent(document)
+          if (attempt === 0) await history.stored(documentName, content.contentJson)
           await database.withTeam(teamId, team => team.pages.storeContent(pageId, content))
           return
         }

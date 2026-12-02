@@ -785,5 +785,27 @@
     "backToFolio": "Aller à Folio",
     "doneTitle": "C'est noté",
     "doneHelp": "Vous pouvez fermer cette page et revenir au programme."
+  },
+  "history": {
+    "title": "Historique des versions",
+    "help": "Folio garde une version après une pause de 10 minutes, toutes les 30 minutes pendant l'écriture, et avant et après chaque modification par un programme.",
+    "none": "Aucune version pour le moment. La première sera gardée après votre prochaine pause ou modification.",
+    "list": "Versions",
+    "preview": "Aperçu de la version",
+    "someone": "Quelqu'un",
+    "agent": {
+      "mcp": "{name} via MCP",
+      "restore": "{name} (restauration)",
+      "ai": "{name} via l'IA"
+    },
+    "kind": {
+      "before": "Avant une modification",
+      "restored": "Version restaurée"
+    },
+    "restore": "Restaurer cette version",
+    "restoreHelp": "La page actuelle reste dans l'historique : vous pourrez revenir en arrière.",
+    "confirmTitle": "Restaurer la version du {date} ?",
+    "confirmHelp": "Le contenu et le titre de la page seront remplacés, aussi dans les onglets ouverts. Les lignes des bases ne changent pas.",
+    "restored": "Version restaurée"
   }
 }

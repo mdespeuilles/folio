@@ -287,7 +287,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         const { doc: next, ids } = insert()
         writeDocument(doc, next)
         return { id: databaseId, title, url: databaseUrl(ctx, databaseId), page_id: pageId, block_id: ids.at(-1), fields: fields.map(showField), views: [{ id: view.id, name: view.name, type: view.type }] }
-      })
+      }, 'mcp')
     }
     catch (error) {
       if (created) {

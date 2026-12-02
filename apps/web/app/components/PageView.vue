@@ -148,9 +148,13 @@ async function runExport(format: ExportFormat) {
 
 const path = computed(() => ancestors(props.page.id))
 const moveOpen = ref(false)
+const historyOpen = ref(false)
 const menu = computed<DropdownMenuItem[][]>(() => [
   [{ label: t('page.fullWidth'), icon: 'i-lucide-move-horizontal', type: 'checkbox', checked: props.page.fullWidth, onUpdateChecked: (fullWidth: boolean) => { setMeta({ fullWidth }) } }],
-  [{ label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } }],
+  [
+    { label: t('page.moveTo'), icon: 'i-lucide-arrow-right', onSelect: () => { moveOpen.value = true } },
+    { label: t('history.title'), icon: 'i-lucide-history', onSelect: () => { historyOpen.value = true } },
+  ],
   [
     { label: t('export.markdown'), icon: 'i-lucide-file-down', disabled: !synced.value, onSelect: () => { runExport('markdown') } },
     { label: t('export.json'), icon: 'i-lucide-braces', disabled: !synced.value, onSelect: () => { runExport('json') } },
@@ -237,5 +241,6 @@ const onMarginDown = useMarginSelection(() => (editable.value ? pageEditor.value
     </div>
     <ShareModal v-model:open="shareOpen" v-model:state="share" :page-id="page.id" />
     <MovePageModal v-if="moveOpen" v-model:open="moveOpen" :page-id="page.id" />
+    <HistoryModal v-if="historyOpen" v-model:open="historyOpen" :page-id="page.id" />
   </div>
 </template>

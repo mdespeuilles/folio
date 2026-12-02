@@ -9,6 +9,7 @@ import { membersRepo } from './repos/members.ts'
 import { pagesRepo } from './repos/pages.ts'
 import { isShareSlug, sharesRepo } from './repos/shares.ts'
 import { hashToken, isTokenLike, type TokenScope, tokensRepo } from './repos/tokens.ts'
+import { versionsRepo } from './repos/versions.ts'
 import { apiTokens, oauthTokens, shares, users } from './schema.ts'
 
 export { ConflictError, InvalidError, NotFoundError } from './errors.ts'
@@ -20,6 +21,7 @@ export type { MemberSummary } from './repos/members.ts'
 export type { NewPage, PageContent, PageSummary, SearchResult } from './repos/pages.ts'
 export { hashPassword, verifyPasswordHash } from './password.ts'
 export type { ShareSettings, ShareState } from './repos/shares.ts'
+export { contentHash, type Version, type VersionAuthor, type VersionKind, type VersionSummary } from './repos/versions.ts'
 export { TOKEN_SCOPES, type TokenScope, type TokenSummary } from './repos/tokens.ts'
 export type { TeamRole } from './schema.ts'
 
@@ -41,7 +43,7 @@ export function createDatabase(url: string, options: { max?: number } = {}) {
   return {
     accounts: accounts(db),
     withTeam: <T>(teamId: string, fn: (team: TeamScope) => Promise<T>): Promise<T> =>
-      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId), connections: connectionsRepo(tx, teamId) })),
+      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId), connections: connectionsRepo(tx, teamId), versions: versionsRepo(tx, teamId) })),
     /**
      * The share behind a public link: the only read without a team, limited by RLS to the link presented.
      * Null when unknown, disabled, revoked or expired: callers answer 404 to all four.
@@ -107,5 +109,6 @@ export interface TeamScope {
   shares: ReturnType<typeof sharesRepo>
   tokens: ReturnType<typeof tokensRepo>
   connections: ReturnType<typeof connectionsRepo>
+  versions: ReturnType<typeof versionsRepo>
 }
 export type Database = ReturnType<typeof createDatabase>

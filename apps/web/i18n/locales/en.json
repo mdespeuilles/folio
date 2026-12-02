@@ -785,5 +785,27 @@
     "backToFolio": "Go to Folio",
     "doneTitle": "Done",
     "doneHelp": "You can close this page and go back to the program."
+  },
+  "history": {
+    "title": "Version history",
+    "help": "Folio keeps a version after a 10-minute pause, every 30 minutes while writing, and before and after each change made by a program.",
+    "none": "No versions yet. The first one will be kept after your next pause or change.",
+    "list": "Versions",
+    "preview": "Preview of the version",
+    "someone": "Someone",
+    "agent": {
+      "mcp": "{name} via MCP",
+      "restore": "{name} (restore)",
+      "ai": "{name} via AI"
+    },
+    "kind": {
+      "before": "Before a change",
+      "restored": "Restored version"
+    },
+    "restore": "Restore this version",
+    "restoreHelp": "The current page stays in the history: you can go back.",
+    "confirmTitle": "Restore the version of {date}?",
+    "confirmHelp": "The content and the title of the page will be replaced, in open tabs too. Database rows do not change.",
+    "restored": "Version restored"
   }
 }

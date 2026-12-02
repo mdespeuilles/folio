@@ -20,7 +20,7 @@ export function registerPageTools(server: McpServer, ctx: McpContext) {
         notify('meta-changed')
       }
       return result
-    })
+    }, 'mcp')
   }
 
   server.registerTool('search_pages', {

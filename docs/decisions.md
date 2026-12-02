@@ -175,3 +175,17 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 
 ### Dépendance
 - `@modelcontextprotocol/sdk` (MIT), déjà dans la stack ; transport « web standard », sans Express.
+
+## Historique des versions (avant l'étape 6, validé par Maxence le 02/12/2026)
+
+- Table `page_versions` : le contenu en JSON (lisible, exportable), le titre, l'empreinte du contenu, le type et les auteurs. Isolée par équipe (RLS), supprimée avec la page.
+- Les versions sont prises par le serveur collab, par où passent tous les changements : onglets, MCP, restaurations. Un échec n'empêche jamais d'enregistrer la page.
+  - après une pause de 10 minutes : la page telle qu'elle était avant la pause, à l'heure où elle l'était ;
+  - toutes les 30 minutes pendant une longue session ;
+  - avant et après chaque écriture d'un programme (MCP, restauration, plus tard l'IA). Le programme le signale dans le jeton collab signé par `web` (`agent`), qu'un navigateur ne peut pas obtenir ;
+  - jamais deux fois de suite le même contenu ; pas de version « avant » d'une page vide.
+- Auteurs : les personnes qui ont écrit depuis la version précédente, avec leur nom d'alors, et « via MCP » pour un programme. Tenu en mémoire par le serveur collab : un redémarrage peut en perdre.
+- Conservation : tout pendant 7 jours, puis la dernière de chaque jour jusqu'à 3 mois, puis la dernière de chaque mois.
+- Restaurer passe par le serveur collab comme le MCP : les onglets suivent, la page d'avant est gardée (« Avant une modification ») et la restauration aussi (« Version restaurée »). Le titre revient avec le contenu.
+- Pas d'historique pour les lignes des bases, la couverture, l'icône et la couleur. Une base dans une version s'affiche sans ses lignes.
+- Un fichier qu'une version montre n'est pas effacé quand sa page l'est définitivement : il passe à la page de la version.

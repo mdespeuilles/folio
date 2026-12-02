@@ -230,3 +230,23 @@ export const oauthTokens = pgTable('oauth_tokens', {
   check('oauth_tokens_kind_check', sql`${t.kind} in ('code', 'access', 'refresh')`),
   index('oauth_tokens_grant_idx').on(t.teamId, t.grantId),
 ])
+
+/** What a page said at a moment. Kept in the database, readable (JSON): the history can be exported like the page. */
+export const pageVersions = pgTable('page_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').notNull(),
+  title: text('title').notNull(),
+  contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull(),
+  /** SHA-256 of the content: the same state is never kept twice in a row. */
+  contentHash: text('content_hash').notNull(),
+  /** `auto` while people write, `before` just ahead of a program or a restore, `restored` right after a restore. */
+  kind: text('kind', { enum: ['auto', 'before', 'restored'] }).notNull(),
+  /** Who changed the page since the previous version, as they were named then; `agent` for a program acting for them. */
+  authors: jsonb('authors').$type<{ id: string, name: string, agent?: string }[]>().notNull().default([]),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({ name: 'page_versions_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
+  check('page_versions_kind_check', sql`${t.kind} in ('auto', 'before', 'restored')`),
+  index('page_versions_page_idx').on(t.teamId, t.pageId, t.createdAt),
+])

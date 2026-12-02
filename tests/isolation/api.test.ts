@@ -1,5 +1,6 @@
 import { globSync } from 'node:fs'
 import { beforeAll, describe, expect, inject, it } from 'vitest'
+import { createDatabase } from '../../packages/db/src/index.ts'
 import { ApiClient } from '../support/client.ts'
 
 const baseUrl = inject('baseUrl')
@@ -9,6 +10,7 @@ let b: ApiClient
 let page: string
 let trashed: string
 let file: string
+let version: string
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 beforeAll(async () => {
@@ -16,6 +18,9 @@ beforeAll(async () => {
   b = await ApiClient.register(baseUrl, 'bob')
   page = (await b.request('POST', b.api('/pages'), { title: 'Secret de B' })).data.id
   trashed = (await b.request('POST', b.api('/pages'), { title: 'Jetée' })).data.id
+  const db = createDatabase(inject('databaseUrl'))
+  version = (await db.withTeam(b.team.id, ({ versions }) => versions.add(page, { contentJson: { type: 'doc', content: [] }, kind: 'auto', authors: [] })))!
+  await db.close()
   await b.request('DELETE', b.api(`/pages/${trashed}`))
   const created = await b.request('POST', b.api('/files'), { pageId: page, filename: 'a.png', mime: 'image/png', size: png.length })
   file = created.data.id
@@ -53,6 +58,9 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/[id]/cover.put.ts': { method: 'PUT', path: () => `/pages/${page}/cover`, body: () => ({ fileId: null }) },
   'pages/[id]/index.delete.ts': { method: 'DELETE', path: () => `/pages/${page}` },
   'pages/[id]/move.post.ts': { method: 'POST', path: () => `/pages/${page}/move`, body: () => ({ parentId: null, index: 0 }) },
+  'pages/[id]/versions/index.get.ts': { method: 'GET', path: () => `/pages/${page}/versions` },
+  'pages/[id]/versions/[version]/index.get.ts': { method: 'GET', path: () => `/pages/${page}/versions/${version}` },
+  'pages/[id]/versions/[version]/restore.post.ts': { method: 'POST', path: () => `/pages/${page}/versions/${version}/restore` },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
   'members/index.get.ts': { method: 'GET', path: () => '/members' },
   'databases/index.get.ts': { method: 'GET', path: () => '/databases' },

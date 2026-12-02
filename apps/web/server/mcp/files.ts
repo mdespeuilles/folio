@@ -160,7 +160,7 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
         const { doc: next, ids } = insertNodes(deriveContent(doc).contentJson as JSONContent, place, [block])
         writeDocument(doc, next)
         return { page_id: pageId, block_id: ids.at(-1), kind: kindOf(file.mime), ...describe(file) }
-      })
+      }, 'mcp')
     }
     catch (error) {
       if (fileId) throw error
