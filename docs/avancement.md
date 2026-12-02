@@ -28,15 +28,15 @@ Non essayés à la main, couverts par les tests automatiques : « Déconnecter �
 
 ## À reprendre en premier
 
-L'étape 6 (IA intégrée), sur « go étape 6 ». Avant de commencer, décider :
-- l'historique des versions des pages (ci-dessous) ;
-- la clé API et le modèle ;
-- la recherche sémantique (pgvector, fournisseur d'embeddings).
+Décidé le 02/12/2026 :
+1. **Historique des versions des pages** : oui, à faire en premier, avant l'IA. Migration à présenter.
+2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle à proposer d'après la documentation à jour.
+3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Dépendance et modèle à faire valider (licence, mémoire, vitesse sur le NAS) avant de les ajouter.
+
+Ensuite, l'étape 6 (IA intégrée).
 
 ## Questions ouvertes
 
-- **Historique des versions des pages** : dans aucune étape. Recommandé avant l'étape 6, puisque des programmes peuvent écrire. Demande une migration.
-- **Étape 6** : clé API Anthropic et modèle (dans `.env`) ; recherche sémantique : image Postgres avec pgvector, fournisseur d'embeddings à choisir, migration à présenter.
 - **Licence du dépôt** : aucune pour le moment (décision du 01/12/2026). Le dépôt est public.
 
 ## Limites connues
