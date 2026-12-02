@@ -538,4 +538,39 @@ describe('files', () => {
     expect(await call(clientA, 'get_file', { file_id: made.file_id })).toMatchObject({ error: true, text: 'Not found.' })
     expect(await call(clientA, 'add_file', { page_id: homeA, file_id: made.file_id })).toMatchObject({ error: true, text: 'Not found.' })
   })
+
+  it('fills the file and image fields of a database, and text on several lines', async () => {
+    const { id } = await ok('create_page', { title: 'Inventaire' })
+    const made = await ok('create_database', { page_id: id, title: 'Objets', fields: [{ name: 'Nom', type: 'text' }, { name: 'Notes', type: 'text', multiline: true }, { name: 'Pièces', type: 'file' }, { name: 'Photos', type: 'image' }] })
+    expect(made.fields).toMatchObject([{ name: 'Nom' }, { name: 'Notes', multiline: true }, { name: 'Pièces', type: 'file' }, { name: 'Photos', type: 'image' }])
+    await refused('create_database', { page_id: id, title: 'x', fields: [{ name: 'Nom', type: 'text' }, { name: 'N', type: 'number', multiline: true }] }, 'several lines')
+    // Stored without being shown in the page.
+    const before = await markdownOf(id)
+    const photo = await ok('add_file', { page_id: id, data: base64, filename: 'chaise.png', in_page: false })
+    expect(await markdownOf(id)).toBe(before)
+    await refused('add_file', { page_id: id, data: base64, filename: 'x.png', in_page: false, position: 'end' }, 'no place')
+    const body = 'facture'
+    const upload = await ok('create_upload', { page_id: id, filename: 'facture.txt', mime: 'text/plain', size: body.length })
+    const write = (values: object) => call(clientA, 'upsert_rows', { database_id: made.id, rows: [{ values: { Nom: 'Chaise', ...values } }] })
+    expect((await write({ Pièces: [upload.file_id] })).text).toContain('not complete')
+    await fetch(upload.upload_url, { method: 'PUT', body, headers: upload.headers })
+    const { rows: [row] } = await ok('upsert_rows', { database_id: made.id, rows: [{ values: { Nom: 'Chaise', Notes: 'bois\nchêne', Pièces: [upload.file_id, photo.file_id], Photos: photo.file_id } }] })
+    expect(row.values).toEqual({
+      Nom: 'Chaise', Notes: 'bois\nchêne',
+      Pièces: [{ file_id: upload.file_id, name: 'facture.txt', mime: 'text/plain', size: body.length }, { file_id: photo.file_id, name: 'chaise.png', mime: 'image/png', size: png.length }],
+      Photos: [{ file_id: photo.file_id, name: 'chaise.png', mime: 'image/png', size: png.length }],
+    })
+    // A text is not an image; a file of another page, of another team, or no file at all, is refused.
+    expect((await write({ Photos: [upload.file_id] })).error).toBe(true)
+    const elsewhere = await ok('add_file', { page_id: homeA, data: base64, filename: 'x.png', in_page: false })
+    expect((await write({ Pièces: [elsewhere.file_id] })).text).toContain('another page')
+    for (const given of [fileB, pendingB, 'chaise.png']) expect((await write({ Pièces: [given] })).error, given).toBe(true)
+    expect((await ok('query_database', { database_id: made.id })).total).toBe(1)
+    // Text on several lines, but never the title; images can become files, not text.
+    await refused('update_database', { database_id: made.id, update_fields: [{ field: 'Nom', multiline: true }] }, 'one line')
+    expect((await ok('update_database', { database_id: made.id, update_fields: [{ field: 'Notes', multiline: false }, { field: 'Photos', type: 'file' }] })).fields).toMatchObject([{ name: 'Nom' }, { name: 'Notes', type: 'text' }, { name: 'Pièces' }, { name: 'Photos', type: 'file' }])
+    expect((await ok('list_databases')).databases.find((item: { id: string }) => item.id === made.id).fields[1]).not.toHaveProperty('multiline')
+    await refused('update_database', { database_id: made.id, update_fields: [{ field: 'Photos', type: 'text' }] }, 'without losing')
+    expect((await ok('query_database', { database_id: made.id, filter: { conditions: [{ field: 'Photos', operator: 'notEmpty' }] } })).total).toBe(1)
+  })
 })

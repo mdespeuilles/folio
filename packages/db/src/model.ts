@@ -1,6 +1,6 @@
 /** Typed fields, views, filters and sorts of a database. Pure code: shared by the server, the interface and, later, the MCP. */
 
-export const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'relation'] as const
+export const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'file', 'image', 'relation'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 export const OPTION_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const
 export type OptionColor = (typeof OPTION_COLORS)[number]
@@ -16,6 +16,8 @@ export interface Field {
   options?: FieldOption[]
   /** currency */
   currency?: string
+  /** text: shown on several lines in a table, where Shift+Enter starts a new line. */
+  multiline?: boolean
   /** relation: the picker suggests the pages below this one, and creates new ones there. */
   rootPageId?: string | null
 }
@@ -44,7 +46,10 @@ export interface View {
   summaries: Record<string, Summary>
 }
 
-export const LIMITS = { rows: 5000, fields: 50, views: 20, options: 200, conditions: 30, sorts: 10, text: 5000, name: 100, relations: 100 } as const
+export const LIMITS = { rows: 5000, fields: 50, views: 20, options: 200, conditions: 30, sorts: 10, text: 5000, name: 100, relations: 100, files: 20 } as const
+
+/** Fields whose values are ids of the `files` table. */
+export const isFileField = (field: Pick<Field, 'type'>) => field.type === 'file' || field.type === 'image'
 
 export const OPERATORS: Record<FieldType, FilterOperator[]> = {
   text: ['contains', 'notContains', 'is', 'isNot', 'empty', 'notEmpty'],
@@ -56,6 +61,8 @@ export const OPERATORS: Record<FieldType, FilterOperator[]> = {
   multiSelect: ['contains', 'notContains', 'empty', 'notEmpty'],
   checkbox: ['is'],
   relation: ['contains', 'notContains', 'empty', 'notEmpty'],
+  file: ['empty', 'notEmpty'],
+  image: ['empty', 'notEmpty'],
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -100,6 +107,12 @@ export function normalizeValue(field: Field, value: unknown): CellValue | null |
       if (!Array.isArray(value) || !value.every(isUuid) || value.length > LIMITS.relations) return undefined
       return value.length ? [...new Set(value)] : null
     }
+    case 'file':
+    case 'image': {
+      if (!Array.isArray(value) || !value.every(isUuid)) return undefined
+      const ids = [...new Set(value)]
+      return ids.length > LIMITS.files ? undefined : ids.length ? ids : null
+    }
   }
 }
 
@@ -126,7 +139,8 @@ export function convertValue(value: CellValue | undefined, from: Field, to: Fiel
   if (from.type === 'select' && to.type === 'multiSelect') return normalizeValue(to, [value]) ?? null
   if (from.type === 'multiSelect' && to.type === 'select') return normalizeValue(to, (value as string[])[0]) ?? null
   if ((from.type === 'number' || from.type === 'currency') && (to.type === 'number' || to.type === 'currency')) return value
-  if (from.type === 'relation' || to.type === 'relation') return null
+  if (isFileField(from) && isFileField(to)) return value
+  if (from.type === 'relation' || to.type === 'relation' || isFileField(from) || isFileField(to)) return null
   const text = from.type === 'select' ? optionName(value as string) : isList ? (value as string[]).map(optionName).join(', ') : from.type === 'checkbox' ? (value ? 'true' : '') : String(value)
   switch (to.type) {
     case 'text': return normalizeValue(to, text) ?? null
@@ -137,6 +151,7 @@ export function convertValue(value: CellValue | undefined, from: Field, to: Fiel
     case 'checkbox': return /^(?:true|1|x|oui|yes|vrai)$/i.test(text.trim()) || null
     case 'select': return optionId(text) ?? null
     case 'multiSelect': return normalizeValue(to, text.split(',').map(optionId).filter(Boolean)) ?? null
+    default: return null
   }
 }
 
@@ -183,7 +198,7 @@ function matches(field: Field, value: CellValue | undefined, { operator, value: 
   return operator === 'gt' ? a > b : operator === 'gte' ? a >= b : operator === 'lt' ? a < b : a <= b
 }
 
-export interface Labels { pageTitle?: (id: string) => string | undefined, locale?: string }
+export interface Labels { pageTitle?: (id: string) => string | undefined, fileName?: (id: string) => string | undefined, locale?: string }
 
 /** A value as text, the way it reads outside of the app. */
 export function valueText(field: Field, value: CellValue | undefined, labels: Labels = {}): string {
@@ -191,12 +206,13 @@ export function valueText(field: Field, value: CellValue | undefined, labels: La
   if (field.type === 'select') return field.options?.find(option => option.id === value)?.name ?? ''
   if (field.type === 'multiSelect') return (value as string[]).map(id => field.options?.find(option => option.id === id)?.name ?? '').filter(Boolean).join(', ')
   if (field.type === 'relation') return (value as string[]).map(id => labels.pageTitle?.(id) ?? '').filter(Boolean).join(', ')
+  if (isFileField(field)) return (value as string[]).map(id => labels.fileName?.(id) ?? '').filter(Boolean).join(', ')
   return String(value)
 }
 
 /** What the search index keeps of a row. Linked pages are found on their own. */
 export function rowSearchText(fields: Field[], values: RowValues): string {
-  return fields.filter(field => field.type !== 'checkbox' && field.type !== 'relation').map((field) => {
+  return fields.filter(field => field.type !== 'checkbox' && field.type !== 'relation' && !isFileField(field)).map((field) => {
     const text = valueText(field, values[field.id])
     return field.type === 'multiSelect' ? text.replaceAll(', ', ' ') : text
   }).filter(Boolean).join('\n').slice(0, 20000)
@@ -271,6 +287,7 @@ export function sanitizeField(input: unknown): Field | null {
     if (list.length > LIMITS.options || !list.every(option => isUuid(option?.id) && clip(option.name))) return null
     field.options = unique(list, option => option.id).map(option => ({ id: option.id, name: clip(option.name), color: OPTION_COLORS.includes(option.color) ? option.color : 'gray' }))
   }
+  if (type === 'text' && raw.multiline === true) field.multiline = true
   if (type === 'currency') field.currency = (CURRENCIES as readonly unknown[]).includes(raw.currency) ? raw.currency : 'EUR'
   if (type === 'relation') field.rootPageId = isUuid(raw.rootPageId) ? raw.rootPageId : null
   return field

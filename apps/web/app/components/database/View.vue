@@ -5,9 +5,9 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 const props = defineProps<{ databaseId: string, team: string, editable: boolean, inline?: boolean, storageKey: string, openRow?: string }>()
 const emit = defineEmits<{ renamed: [title: string], removed: [] }>()
 const { t } = useI18n()
-const { labels } = useValueFormat()
-const { byId } = usePages()
 const db = useTeamDatabase(props.databaseId, props.team)
+const { labels } = useValueFormat(() => db.data.value?.files)
+provide(DATABASE_FILES, computed(() => db.data.value?.files ?? []))
 onBeforeUnmount(() => db.release())
 
 const data = db.data
@@ -95,7 +95,7 @@ async function removeDatabase() {
 }
 function exportCsv() {
   if (!data.value) return
-  const csv = toCsv(fields.value, rows.value, id => byId.value.get(id)?.title)
+  const csv = toCsv(fields.value, rows.value, labels.value)
   downloadBlob(`${safeName(data.value.title, t('database.untitled'))}.csv`, new Blob([csv], { type: 'text/csv' }))
 }
 const menu = computed<DropdownMenuItem[][]>(() => [

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import type { Tx } from '../client.ts'
 import { ConflictError, NotFoundError } from '../errors.ts'
 import { files, pages } from '../schema.ts'
-import { handOverDatabases } from './databases.ts'
+import { databaseShowingFile, handOverDatabases } from './databases.ts'
 import { toPrefixQuery } from './search.ts'
 
 const summary = {
@@ -197,6 +197,8 @@ export function pagesRepo(tx: Tx, teamId: string) {
       const page = await get(id)
       if (!page.deletedAt) throw new NotFoundError()
       const ids = await descendants(id)
+      // Databases first: those that move away keep the files their rows show.
+      await handOverDatabases(tx, teamId, ids)
       const owned = await tx.select({ id: files.id, s3Key: files.s3Key }).from(files)
         .where(and(eq(files.teamId, teamId), inArray(files.pageId, ids)))
       const orphans: string[] = []
@@ -206,10 +208,10 @@ export function pagesRepo(tx: Tx, teamId: string) {
           sql`${pages.id} not in ${ids}`,
           sql`${pages.contentJson}::text like ${`%${file.id}%`}`,
         )).limit(1)
-        if (heir) await tx.update(files).set({ pageId: heir.id }).where(and(eq(files.teamId, teamId), eq(files.id, file.id)))
+        const heirId = heir?.id ?? await databaseShowingFile(tx, teamId, file.id, ids)
+        if (heirId) await tx.update(files).set({ pageId: heirId }).where(and(eq(files.teamId, teamId), eq(files.id, file.id)))
         else orphans.push(file.s3Key)
       }
-      await handOverDatabases(tx, teamId, ids)
       await tx.delete(pages).where(own(id))
       return orphans
     },

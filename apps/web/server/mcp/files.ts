@@ -46,6 +46,16 @@ function decodeBase64(data: string): Buffer {
   return bytes
 }
 
+/** A file of the team, its upload confirmed against S3 when it was sent with create_upload. */
+export async function uploadedFile(ctx: McpContext, fileId: string): Promise<FileRow> {
+  const file = await ctx.withTeam(({ files }) => files.getVisible(fileId))
+  if (file.uploadedAt) return file
+  const stat = await useObjectStorage().stat(ctx.team.id, file.s3Key)
+  if (stat?.size !== file.size) throw new ToolError('The upload is not complete: send the bytes to upload_url first.')
+  await ctx.withTeam(({ files }) => files.confirm(fileId))
+  return file
+}
+
 export function registerFileTools(server: McpServer, ctx: McpContext) {
   const teamId = ctx.team.id
 
@@ -96,7 +106,7 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
 
   server.registerTool('create_upload', {
     title: 'Prepare an upload',
-    description: 'For a file on your computer, up to 200 MB (25 MB for an image). Returns an address valid for 5 minutes: send the bytes there with PUT and the given headers (curl -T <file> -H "Content-Type: …" "<upload_url>"), then call add_file with the file_id to show it in the page.',
+    description: 'For a file on your computer, up to 200 MB (25 MB for an image). Returns an address valid for 5 minutes: send the bytes there with PUT and the given headers (curl -T <file> -H "Content-Type: …" "<upload_url>"), then call add_file with the file_id to show it in the page, or give it to a file or image field of a database of this page with upsert_rows.',
     inputSchema: { page_id: id, filename: z.string().min(1).max(255), mime: mimeType, size: z.int().min(1).max(MAX_ATTACHMENT_SIZE).describe('Exact size in bytes') },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, answer(async ({ page_id: pageId, filename, mime, size }) => {
@@ -112,7 +122,7 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
 
   server.registerTool('add_file', {
     title: 'Add an image or a file',
-    description: 'Shows an image, a video or an attachment in a page: after or before a block, or at the start or the end (default: the end). Give one source: url (a public web address, copied into Folio, 25 MB at most), data (base64, 2.5 MB at most, with a filename), or file_id (after create_upload, or a file of the team already there). To change the caption of an image afterwards use update_block; to take it out of the page, delete_block.',
+    description: 'Shows an image, a video or an attachment in a page: after or before a block, or at the start or the end (default: the end). Give one source: url (a public web address, copied into Folio, 25 MB at most), data (base64, 2.5 MB at most, with a filename), or file_id (after create_upload, or a file of the team already there). To change the caption of an image afterwards use update_block; to take it out of the page, delete_block. With in_page false the file is only stored, for a file or image field of a database of this page (upsert_rows).',
     inputSchema: {
       page_id: id,
       url: z.string().max(2000).optional(),
@@ -121,10 +131,11 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
       filename: z.string().min(1).max(255).optional(),
       mime: mimeType.optional().describe('Type of data, when it is not an image'),
       caption: z.string().max(1000).optional().describe('Images only'),
+      in_page: z.boolean().default(true).describe('False: store the file without showing it in the page'),
       after_block_id: id.optional(), before_block_id: id.optional(), position: z.enum(['start', 'end']).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-  }, answer(async ({ page_id: pageId, url, data, file_id: fileId, filename, mime, caption: givenCaption, after_block_id: after, before_block_id: before, position }) => {
+  }, answer(async ({ page_id: pageId, url, data, file_id: fileId, filename, mime, caption: givenCaption, in_page: inPage, after_block_id: after, before_block_id: before, position }) => {
     if ([url, data, fileId].filter(source => source !== undefined).length !== 1) throw new ToolError('Give exactly one of url, data and file_id.')
     if ([after, before, position].filter(Boolean).length > 1) throw new ToolError('Give only one of after_block_id, before_block_id and position.')
     if (fileId && (filename || mime)) throw new ToolError('The name and the type of this file are already known.')
@@ -132,6 +143,12 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
     const place: Place = after ? { after } : before ? { before } : position ?? 'end'
     const caption = givenCaption?.toWellFormed().replace(/[\0\r\n]+/g, ' ').trim() || undefined
 
+    if (!inPage) {
+      if (after || before || position || givenCaption) throw new ToolError('A file that is not shown in the page has no place and no caption.')
+      if (fileId) throw new ToolError('This file is already stored: give its file_id to upsert_rows.')
+      const file = await store(pageId, url === undefined ? { body: decodeBase64(data!), mime: '', filename: '' } : await download(url), { filename, mime })
+      return { page_id: pageId, kind: kindOf(file.mime), ...describe(file) }
+    }
     // Refused before anything is copied, when the block has no place here.
     await ctx.withTeam(({ pages }) => pages.getLive(pageId))
     await withLiveDocument(ctx, pageId, ({ doc }) => { insertNodes(deriveContent(doc).contentJson as JSONContent, place, [{ type: 'image', attrs: { fileId: crypto.randomUUID() } }]) })
@@ -152,14 +169,7 @@ export function registerFileTools(server: McpServer, ctx: McpContext) {
     }
   }))
 
-  async function uploaded(fileId: string): Promise<FileRow> {
-    const file = await ctx.withTeam(({ files }) => files.getVisible(fileId))
-    if (file.uploadedAt) return file
-    const stat = await useObjectStorage().stat(teamId, file.s3Key)
-    if (stat?.size !== file.size) throw new ToolError('The upload is not complete: send the bytes to upload_url first.')
-    await ctx.withTeam(({ files }) => files.confirm(fileId))
-    return file
-  }
+  const uploaded = (fileId: string) => uploadedFile(ctx, fileId)
 
   async function download(address: string) {
     rateLimitAll(`mcp-download:${teamId}`, 60, MINUTE_MS)

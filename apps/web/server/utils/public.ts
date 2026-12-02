@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { PageSummary, PublicShare, TeamScope } from '@folio/db'
-import { type Field, type FieldOption, queryRows, type RowValues } from '@folio/db/model'
+import { type Field, type FieldOption, isFileField, queryRows, type RowValues } from '@folio/db/model'
 import { type PublicPageRef, publicDocument, referencedDatabases, referencedFiles } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
 import type { H3Event } from 'h3'
@@ -40,7 +40,7 @@ export async function requireShare(event: H3Event): Promise<{ share: PublicShare
 
 const ref = ({ id, title, icon, color }: PageSummary): PublicPageRef => ({ id, title, icon, color })
 
-export interface PublicDatabase { title: string, type: 'table' | 'list', fields: Field[], rows: { id: string, values: RowValues }[], pages: PublicPageRef[] }
+export interface PublicDatabase { title: string, type: 'table' | 'list', fields: Field[], rows: { id: string, values: RowValues }[], pages: PublicPageRef[], files: { id: string, filename: string, mime: string }[] }
 
 /** What the first view shows, and nothing else: hidden fields, filtered rows and unused options stay inside. */
 async function publicDatabase(scope: TeamScope, id: string, visible: Map<string, PageSummary>): Promise<PublicDatabase | null> {
@@ -54,6 +54,10 @@ async function publicDatabase(scope: TeamScope, id: string, visible: Map<string,
       values: Object.fromEntries(shown.flatMap((field) => {
         const value = row.values[field.id]
         if (value === undefined) return []
+        if (isFileField(field)) {
+          const known = (value as string[]).filter(fileId => database.files.some(file => file.id === fileId))
+          return known.length ? [[field.id, known]] : []
+        }
         if (field.type !== 'relation') return [[field.id, value]]
         const linked = (value as string[]).filter(pageId => visible.has(pageId))
         return linked.length ? [[field.id, linked]] : []
@@ -63,13 +67,16 @@ async function publicDatabase(scope: TeamScope, id: string, visible: Map<string,
     const value = row.values[field.id]
     return Array.isArray(value) ? value.includes(option.id) : value === option.id
   })
-  const linked = new Set(rows.flatMap(row => shown.filter(field => field.type === 'relation').flatMap(field => (row.values[field.id] as string[] | undefined) ?? [])))
+  const listed = (keep: (field: Field) => boolean) => new Set(rows.flatMap(row => shown.filter(keep).flatMap(field => (row.values[field.id] as string[] | undefined) ?? [])))
+  const linked = listed(field => field.type === 'relation')
+  const attached = listed(isFileField)
   return {
     title: database.title,
     type: view.type,
-    fields: shown.map(({ id: fieldId, name, type, currency, options }) => ({ id: fieldId, name, type, ...(currency ? { currency } : {}), ...(options ? { options: options.filter(option => used({ id: fieldId, name, type }, option)) } : {}) })),
+    fields: shown.map(({ id: fieldId, name, type, currency, options, multiline }) => ({ id: fieldId, name, type, ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}), ...(options ? { options: options.filter(option => used({ id: fieldId, name, type }, option)) } : {}) })),
     rows,
     pages: [...linked].map(pageId => ref(visible.get(pageId)!)),
+    files: database.files.filter(file => attached.has(file.id)).map(({ id: fileId, filename, mime }) => ({ id: fileId, filename, mime })),
   }
 }
 
@@ -96,13 +103,18 @@ export async function publicPage(share: PublicShare, branch: PageSummary[], page
 }
 export type PublicPage = Awaited<ReturnType<typeof publicPage>>
 
-/** A file is public only while a public page shows it. */
+/** A file is public only while a public page shows it: in the page, or in what a database of the page shows. */
 export async function publicFile(share: PublicShare, branch: PageSummary[], pageId: string, fileId: string) {
   const page = branch.find(item => item.id === pageId)
   if (!page) throw notFound()
-  return useDatabase().withTeam(share.teamId, async ({ pages, files }) => {
-    const shown = page.coverFileId === fileId || referencedFiles(publicDocument(await pages.contentJson(pageId) as JSONContent, { page: () => null, database: () => null })).includes(fileId)
+  const visible = new Map(branch.map(item => [item.id, item]))
+  return useDatabase().withTeam(share.teamId, async (scope) => {
+    const json = await scope.pages.contentJson(pageId) as JSONContent
+    let shown = page.coverFileId === fileId || referencedFiles(publicDocument(json, { page: () => null, database: () => null })).includes(fileId)
+    for (const id of shown ? [] : referencedDatabases(json)) {
+      if ((await publicDatabase(scope, id, visible))?.files.some(file => file.id === fileId)) { shown = true; break }
+    }
     if (!shown) throw notFound()
-    return files.getUploaded(fileId)
+    return scope.files.getUploaded(fileId)
   })
 }

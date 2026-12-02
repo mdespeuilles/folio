@@ -1,6 +1,7 @@
 import { type CellValue, type Field, LIMITS, newView, normalizeValue, type Row, type View } from '@folio/db/model'
 
-export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[] }
+export interface FileInfo { id: string, filename: string, mime: string, size: number }
+export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[] }
 export type DatabaseSummaryItem = Pick<DatabaseItem, 'id' | 'pageId' | 'title' | 'icon' | 'color'>
 
 interface Store {
@@ -129,7 +130,7 @@ export function useTeamDatabase(id: string, team: string) {
   /** Local change, shown at once. */
   function change(edit: (draft: DatabaseItem) => void) {
     if (!store.data.value) return
-    const draft = { ...store.data.value, fields: clone(store.data.value.fields), views: clone(store.data.value.views), rows: [...store.data.value.rows] }
+    const draft = { ...store.data.value, fields: clone(store.data.value.fields), views: clone(store.data.value.views), rows: [...store.data.value.rows], files: [...store.data.value.files] }
     edit(draft)
     store.data.value = draft
   }
@@ -153,13 +154,15 @@ export function useTeamDatabase(id: string, team: string) {
     },
     remove: () => { put('', undefined, 'DELETE') },
 
-    setValue: (rowId: string, fieldId: string, value: CellValue | null) => {
+    /** `files`: what is known of files just uploaded, to show them before the next reading. */
+    setValue: (rowId: string, fieldId: string, value: CellValue | null, files: FileInfo[] = []) => {
       const field = store.data.value?.fields.find(item => item.id === fieldId)
       const row = store.data.value?.rows.find(item => item.id === rowId)
       if (!field || !row) return
       const next = normalizeValue(field, value)
       if (next === undefined || JSON.stringify(next ?? null) === JSON.stringify(row.values[fieldId] ?? null)) return
       change((draft) => {
+        draft.files.push(...files.filter(file => !draft.files.some(known => known.id === file.id)))
         draft.rows = draft.rows.map((item) => {
           if (item.id !== rowId) return item
           const { [fieldId]: _old, ...rest } = item.values

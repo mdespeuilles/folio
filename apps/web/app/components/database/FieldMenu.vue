@@ -37,6 +37,8 @@ const move = (by: number) => { props.db.putField({ ...props.field }, index.value
       <select :aria-label="t('database.field.type')" class="database-select" :value="field.type" @change="setType(($event.target as HTMLSelectElement).value as FieldType)">
         <option v-for="type in FIELD_TYPES" :key="type" :value="type">{{ t(`database.types.${type}`) }}</option>
       </select></label>
+    <label v-if="field.type === 'text' && !isTitle" class="flex items-center justify-between gap-2"><span class="text-muted">{{ t('database.field.multiline') }}</span>
+      <USwitch :model-value="!!field.multiline" :aria-label="t('database.field.multiline')" @update:model-value="value => save({ multiline: value || undefined })" /></label>
     <label v-if="field.type === 'currency'" class="flex items-center justify-between gap-2"><span class="text-muted">{{ t('database.field.currency') }}</span>
       <select :aria-label="t('database.field.currency')" class="database-select" :value="field.currency" @change="save({ currency: ($event.target as HTMLSelectElement).value })">
         <option v-for="currency in CURRENCIES" :key="currency" :value="currency">{{ currency }}</option>

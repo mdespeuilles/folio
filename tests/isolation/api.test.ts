@@ -355,6 +355,53 @@ describe('databases', () => {
     await a.request('DELETE', a.api(`/trash/${heir}`))
     expect((await a.request('GET', at())).status).toBe(404)
   })
+
+  it('file and image fields take uploaded files of the team, and keep them when the page goes', async () => {
+    const upload = async (pageId: string, filename: string, mime: string, body: typeof png = png, confirm = true) => {
+      const { data } = await a.request('POST', a.api('/files'), { pageId, filename, mime, size: body.length })
+      await fetch(data.uploadUrl, { method: 'PUT', body, headers: { 'content-type': mime } })
+      if (confirm) await a.request('POST', a.api(`/files/${data.id}/confirm`))
+      return data.id as string
+    }
+    const [attached, picture] = [crypto.randomUUID(), crypto.randomUUID()]
+    expect((await putField(attached, { name: 'Pièces', type: 'file' })).status).toBe(200)
+    expect((await putField(picture, { name: 'Photos', type: 'image' })).status).toBe(200)
+    const image = await upload(home, 'a.png', 'image/png')
+    const text = await upload(home, 'notes.txt', 'text/plain', Buffer.from('notes'))
+    const pending = await upload(home, 'b.png', 'image/png', png, false)
+    const row = await addRow()
+    const patch = async (values: object) => a.request('PATCH', api(`/rows/${row}`), { values })
+    // A file of the other team, or not uploaded, is unknown; a text is not an image.
+    expect((await patch({ [attached]: [file] })).status).toBe(404)
+    expect((await patch({ [attached]: [pending] })).status).toBe(404)
+    expect((await patch({ [picture]: [text] })).status).toBe(422)
+    expect((await patch({ [attached]: Array.from({ length: 21 }, () => crypto.randomUUID()) })).status).toBe(422)
+    expect((await patch({ [attached]: [text, image, text], [picture]: [image] })).data.values).toEqual({ [attached]: [text, image], [picture]: [image] })
+    expect((await read()).files).toEqual(expect.arrayContaining([
+      { id: text, filename: 'notes.txt', mime: 'text/plain', size: 5 },
+      { id: image, filename: 'a.png', mime: 'image/png', size: png.length },
+    ]))
+    expect((await b.request('GET', b.api(`/files/${image}`))).status).toBe(404)
+    await a.request('DELETE', api(`/rows/${row}`))
+
+    // Uploaded on a page that is purged: the page that shows the database keeps them.
+    const other = (await a.request('POST', a.api('/pages'), { title: 'Première' })).data.id
+    const local = (await a.request('POST', a.api('/databases'), { ...newDatabase(), pageId: other })).data.id
+    const at = (path = '') => a.api(`/databases/${local}${path}`)
+    await a.request('PUT', at(`/fields/${attached}`), { field: { name: 'Pièces', type: 'file' } })
+    const kept = await upload(other, 'gardé.png', 'image/png')
+    const dropped = await upload(other, 'perdu.png', 'image/png')
+    await a.request('POST', at('/rows'), { id: crypto.randomUUID(), values: { [attached]: [kept] } })
+    const heir = (await a.request('POST', a.api('/pages'), { title: 'Héritière', content: { type: 'doc', content: [{ type: 'database', attrs: { databaseId: local } }] } })).data.id
+    await a.request('DELETE', a.api(`/pages/${other}`))
+    expect((await a.request('DELETE', a.api(`/trash/${other}`))).status).toBe(200)
+    expect((await a.request('GET', at())).data).toMatchObject({ pageId: heir, files: [{ id: kept }] })
+    expect((await a.request('GET', a.api(`/files/${kept}`))).status).toBe(302)
+    expect((await a.request('GET', a.api(`/files/${dropped}`))).status).toBe(404)
+    await a.request('DELETE', a.api(`/pages/${heir}`))
+    await a.request('DELETE', a.api(`/trash/${heir}`))
+    expect((await a.request('GET', a.api(`/files/${kept}`))).status).toBe(404)
+  })
 })
 
 describe('favorites', () => {

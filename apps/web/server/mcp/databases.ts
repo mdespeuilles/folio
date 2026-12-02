@@ -1,12 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { DatabaseContent } from '@folio/db'
+import type { DatabaseContent, FileInfo } from '@folio/db'
 import { deriveContent, insertNodes, type Place, writeDocument } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
-import { type CellValue, CURRENCIES, type Field, FIELD_TYPES, type FieldOption, FILTER_OPERATORS, type Filter, type FilterOperator, keepsValue, LIMITS, newView, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type Sort } from '@folio/db/model'
+import { type CellValue, CURRENCIES, type Field, FIELD_TYPES, type FieldOption, FILTER_OPERATORS, type Filter, type FilterOperator, isFileField, isUuid, keepsValue, LIMITS, newView, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type Sort } from '@folio/db/model'
 import { z } from 'zod'
 import en from '../../i18n/locales/en.json'
 import fr from '../../i18n/locales/fr.json'
 import { databaseUrl, type McpContext, pageUrl, ToolError } from './context.ts'
+import { uploadedFile } from './files.ts'
 import { answer } from './tools.ts'
 
 const id = z.uuid().describe('Id given by another tool')
@@ -21,6 +22,7 @@ const newField = z.object({
   type: z.enum(FIELD_TYPES),
   options: optionNames.optional().describe('Names of the options (select and multiSelect)'),
   currency: z.enum(CURRENCIES).optional().describe('Only for currency, EUR by default'),
+  multiline: z.boolean().optional().describe('Only for text: shown on several lines'),
 })
 const changedField = z.object({
   field: z.string().max(100).describe('Name or id of the field'),
@@ -28,6 +30,7 @@ const changedField = z.object({
   type: z.enum(FIELD_TYPES).optional().describe('New type'),
   add_options: optionNames.optional().describe('Options to add to those of the field'),
   currency: z.enum(CURRENCIES).optional(),
+  multiline: z.boolean().optional().describe('Only for text'),
 })
 const plain = (text: string) => text.replaceAll('\u0000', '')
 
@@ -71,7 +74,11 @@ function readValue(field: Field, input: unknown, pages: PageRef[], created: Map<
     return option(list[0]!)
   }
   if (field.type === 'multiSelect') return list.length ? [...new Set(list.map(option))] : null
-  if (field.type === 'relation') read = list.map(key => pageOf(pages, key))
+  if (isFileField(field)) {
+    if (!list.every(isUuid)) throw new ToolError(`“${field.name}” takes ids of files: send them with create_upload, or add_file with in_page false, on the page of the database.`)
+    read = list
+  }
+  else if (field.type === 'relation') read = list.map(key => pageOf(pages, key))
   else if ((field.type === 'number' || field.type === 'currency') && typeof input === 'string') read = parseNumber(input) ?? input
   else if (field.type === 'text') read = list.join(', ')
   else if (field.type === 'checkbox' && typeof input === 'string') read = /^(?:true|yes|1|oui)$/i.test(input)
@@ -80,17 +87,20 @@ function readValue(field: Field, input: unknown, pages: PageRef[], created: Map<
   return stored
 }
 
-function showValue(field: Field, stored: CellValue | undefined, pages: Map<string, string>): unknown {
-  if (stored === undefined) return field.type === 'checkbox' ? false : field.type === 'multiSelect' || field.type === 'relation' ? [] : null
+function showValue(field: Field, stored: CellValue | undefined, pages: Map<string, string>, files: Map<string, FileInfo>): unknown {
+  if (stored === undefined) return field.type === 'checkbox' ? false : field.type === 'multiSelect' || field.type === 'relation' || isFileField(field) ? [] : null
   const name = (key: string) => field.options?.find(option => option.id === key)?.name ?? null
   if (field.type === 'select') return name(stored as string)
   if (field.type === 'multiSelect') return (stored as string[]).map(name).filter(item => item !== null)
   if (field.type === 'relation') return (stored as string[]).filter(key => pages.has(key)).map(key => ({ id: key, title: pages.get(key) }))
+  if (isFileField(field)) return (stored as string[]).flatMap(key => files.get(key) ?? []).map(file => ({ file_id: file.id, name: file.filename, mime: file.mime, size: file.size }))
   return stored
 }
-const showRow = (fields: Field[], row: Row, pages: Map<string, string>) => ({
-  id: row.id, values: Object.fromEntries(fields.map(field => [fields.filter(other => sameName(other.name, field.name)).length > 1 ? field.id : field.name || field.id, showValue(field, row.values[field.id], pages)])),
-})
+const showRow = (database: Pick<DatabaseContent, 'fields' | 'files'>, row: Row, pages: Map<string, string>) => {
+  const { fields } = database
+  const files = new Map(database.files.map(file => [file.id, file]))
+  return { id: row.id, values: Object.fromEntries(fields.map(field => [fields.filter(other => sameName(other.name, field.name)).length > 1 ? field.id : field.name || field.id, showValue(field, row.values[field.id], pages, files)])) }
+}
 /** Known names are kept as they are, the others are added. */
 function withOptions(options: FieldOption[], names: string[]): FieldOption[] {
   const out = [...options]
@@ -101,19 +111,20 @@ function withOptions(options: FieldOption[], names: string[]): FieldOption[] {
   return out
 }
 /** Nothing that was asked is silently left out. */
-function buildField(id: string, title: string, type: Field['type'], options: FieldOption[] | undefined, currency: string | undefined): Field {
+function buildField(id: string, title: string, type: Field['type'], options: FieldOption[] | undefined, currency: string | undefined, multiline?: boolean): Field {
   const selecting = type === 'select' || type === 'multiSelect'
   if (options && !selecting) throw new ToolError(`“${title}” (${type}) takes no options.`)
   if (currency && type !== 'currency') throw new ToolError(`“${title}” (${type}) takes no currency.`)
-  return { id, name: plain(title), type, ...(selecting ? { options: options ?? [] } : {}), ...(currency ? { currency } : {}) }
+  if (multiline && type !== 'text') throw new ToolError(`Only a text is shown on several lines, not “${title}” (${type}).`)
+  return { id, name: plain(title), type, ...(selecting ? { options: options ?? [] } : {}), ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}) }
 }
 /** Fields are addressed by name: two of them never get the same one from here. */
 function checkNames(names: string[], all: string[]) {
   for (const given of names) if (!plain(given).trim() || all.filter(other => sameName(other, given)).length > 1) throw new ToolError(`Each field needs its own name: “${given}”.`)
 }
-const createField = (input: z.infer<typeof newField>) => buildField(crypto.randomUUID(), input.name, input.type, input.options && withOptions([], input.options), input.currency)
+const createField = (input: z.infer<typeof newField>) => buildField(crypto.randomUUID(), input.name, input.type, input.options && withOptions([], input.options), input.currency, input.multiline)
 
-const showField = ({ id: fieldId, name, type, options, currency }: Field) => ({ id: fieldId, name, type, ...(options ? { options: options.map(option => option.name) } : {}), ...(currency ? { currency } : {}) })
+const showField = ({ id: fieldId, name, type, options, currency, multiline }: Field) => ({ id: fieldId, name, type, ...(options ? { options: options.map(option => option.name) } : {}), ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}) })
 
 export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
   const load = (databaseId: string) => ctx.withTeam(async ({ databases, pages }) => {
@@ -175,7 +186,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
       database: { id: database.id, title: database.title, url: databaseUrl(ctx, database.id) },
       fields: fields.map(showField),
       total: rows.length,
-      rows: rows.slice(input.offset, input.offset + input.limit).map(row => showRow(fields, row, titles)),
+      rows: rows.slice(input.offset, input.offset + input.limit).map(row => showRow(database, row, titles)),
       next_offset: input.offset + input.limit < rows.length ? input.offset + input.limit : null,
     }
   }))
@@ -184,7 +195,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
 
   server.registerTool('upsert_rows', {
     title: 'Add or change rows',
-    description: 'Adds rows (without id) or changes some of their values (with the id of the row). Values are given by field name or id: options by name, dates as YYYY-MM-DD, related pages by id or exact title, null to empty. Fields that are not given do not change. All rows are written, or none.',
+    description: 'Adds rows (without id) or changes some of their values (with the id of the row). Values are given by field name or id: options by name, dates as YYYY-MM-DD, related pages by id or exact title, files and images by file_id (create_upload, or add_file with in_page false, on the page of the database; the list replaces the previous one), null to empty. Fields that are not given do not change. All rows are written, or none.',
     inputSchema: {
       database_id: id,
       rows: z.array(z.object({ id: id.optional(), values: z.record(z.string(), value) })).min(1).max(MAX_ROWS),
@@ -192,6 +203,16 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, answer(async (input) => {
+    // Uploads sent with create_upload are confirmed first: the rows only take files that are there.
+    const before = await ctx.withTeam(({ databases }) => databases.get(input.database_id))
+    const fileIds = new Set(input.rows.flatMap(row => Object.entries(row.values).flatMap(([key, given]) => {
+      const field = before.fields.find(item => item.id === key) ?? before.fields.find(item => sameName(item.name, key))
+      return field && isFileField(field) && given !== null ? [given].flat().map(String).filter(isUuid) : []
+    })))
+    for (const fileId of fileIds) {
+      const file = await uploadedFile(ctx, fileId).catch(() => { throw new ToolError(`No file ${fileId} in this team, or its upload is not complete.`) })
+      if (file.pageId !== before.pageId) throw new ToolError(`The file ${fileId} was stored on another page: store it on the page of the database (${before.pageId}).`)
+    }
     const result = await ctx.withTeam(async ({ databases, pages }) => {
       const database = await databases.get(input.database_id)
       const list = (await pages.list()).map(page => ({ id: page.id, title: page.title }))
@@ -221,7 +242,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
       }
       const after = await databases.get(database.id)
       const titles = new Map(list.map(page => [page.id, page.title]))
-      return { pageId: database.pageId, rows: after.rows.filter(row => written.includes(row.id)).map(row => showRow(after.fields, row, titles)) }
+      return { pageId: database.pageId, rows: after.rows.filter(row => written.includes(row.id)).map(row => showRow(after, row, titles)) }
     })
     // Open tabs are told; they would otherwise see it at the next focus.
     await withLiveDocument(ctx, result.pageId, ({ notify }) => notify(`database-changed:${input.database_id}`)).catch(() => {})
@@ -304,11 +325,13 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         const type = change.type ?? field.type
         const selecting = (kind: Field['type']) => kind === 'select' || kind === 'multiSelect'
         if (field.id === database.fields[0]!.id && type !== 'text') throw new ToolError(`“${field.name}” is the title of the rows: it stays a text.`)
+        if (change.multiline && field.id === database.fields[0]!.id) throw new ToolError(`“${field.name}” is the title of the rows: it stays on one line.`)
         if (selecting(field.type) && !selecting(type)) throw new ToolError(`“${field.name}” cannot become ${type}: its options would be deleted.`)
         if (type !== field.type && database.views.some(view => view.filter.conditions.some(condition => condition.fieldId === field.id))) throw new ToolError(`A view filters on “${field.name}”: its type cannot be changed here.`)
         const options = change.add_options ? withOptions(selecting(type) ? field.options ?? [] : [], change.add_options) : selecting(type) ? field.options : undefined
         const currency = change.currency ?? (type === 'currency' ? field.currency : undefined)
-        const next = buildField(field.id, change.name ?? field.name, type, options, currency)
+        const multiline = change.multiline ?? (type === 'text' ? field.multiline : undefined)
+        const next = buildField(field.id, change.name ?? field.name, type, options, currency, multiline)
         await databases.putField(databaseId, type === 'relation' && field.rootPageId ? { ...next, rootPageId: field.rootPageId } : next)
         if (type === field.type) continue
         const after = await databases.get(databaseId)

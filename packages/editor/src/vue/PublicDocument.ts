@@ -167,7 +167,7 @@ export default defineComponent({
         case 'tableOfContents': return contents()
         case 'pageLink': return h('div', [pageRef(attrs.page as PublicPageRef | null)])
         case 'mention': return mention(attrs)
-        case 'database': return h('div', [h(PublicDatabase, { database: attrs.database as InstanceType<typeof PublicDatabase>['$props']['database'], pageUrl: props.pageUrl })])
+        case 'database': return h('div', [h(PublicDatabase, { database: attrs.database as InstanceType<typeof PublicDatabase>['$props']['database'], pageUrl: props.pageUrl, fileUrl: props.fileUrl })])
         default: return null
       }
     }

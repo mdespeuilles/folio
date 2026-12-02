@@ -2,7 +2,8 @@
 import type { Field, RowValues } from '@folio/db/model'
 
 interface PageRef { id: string, title: string, icon: string, color: string }
-const props = defineProps<{ database: { title: string, type: 'table' | 'list', fields: Field[], rows: { id: string, values: RowValues }[], pages: PageRef[] } | null, pageUrl: (id: string) => string }>()
+interface FileRef { id: string, filename: string, mime: string }
+const props = defineProps<{ database: { title: string, type: 'table' | 'list', fields: Field[], rows: { id: string, values: RowValues }[], pages: PageRef[], files?: FileRef[] } | null, pageUrl: (id: string) => string, fileUrl: (id: string, download?: boolean) => string }>()
 const { t } = useI18n()
 const { text } = useValueFormat()
 const PAGE = 100
@@ -10,6 +11,7 @@ const limit = ref(PAGE)
 const rows = computed(() => props.database?.rows.slice(0, limit.value) ?? [])
 const options = (field: Field, values: RowValues) => [values[field.id] ?? []].flat().flatMap(id => field.options?.find(option => option.id === id) ?? [])
 const linked = (field: Field, values: RowValues) => [values[field.id] ?? []].flat().flatMap(id => props.database?.pages.find(page => page.id === id) ?? [])
+const attached = (field: Field, values: RowValues) => [values[field.id] ?? []].flat().flatMap(id => props.database?.files?.find(file => file.id === id) ?? [])
 const isNumeric = (field: Field) => field.type === 'number' || field.type === 'currency'
 </script>
 
@@ -37,6 +39,13 @@ const isNumeric = (field: Field) => field.type === 'number' || field.type === 'c
               <span v-else-if="field.type === 'relation'" class="flex flex-wrap gap-1">
                 <NuxtLink v-for="page in linked(field, row.values)" :key="page.id" :to="pageUrl(page.id)" class="inline-flex items-center gap-1.5 rounded-md bg-elevated px-2 py-0.5"><PageTile :icon="page.icon" :color="page.color" size="xs" />{{ page.title || t('page.untitled') }}</NuxtLink>
               </span>
+              <span v-else-if="field.type === 'file' || field.type === 'image'" class="flex flex-wrap gap-1">
+                <template v-for="file in attached(field, row.values)" :key="file.id">
+                  <a v-if="field.type === 'image' && isImageType(file.mime)" :href="fileUrl(file.id)" target="_blank" rel="noopener" :title="file.filename"><img :src="fileUrl(file.id)" :alt="file.filename" loading="lazy" class="h-10 w-auto max-w-32 rounded border border-default object-cover"></a>
+                  <a v-else :href="fileUrl(file.id, true)" class="inline-flex items-center gap-1 rounded-md bg-elevated px-2 py-0.5"><UIcon name="i-lucide-paperclip" class="size-3.5 text-muted" />{{ file.filename }}</a>
+                </template>
+              </span>
+              <span v-else-if="field.type === 'text' && field.multiline" class="whitespace-pre-line">{{ row.values[field.id] }}</span>
               <template v-else>
                 {{ text(field, row.values[field.id]) }}
               </template>

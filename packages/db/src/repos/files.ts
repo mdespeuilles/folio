@@ -1,12 +1,20 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { Tx } from '../client.ts'
 import { NotFoundError } from '../errors.ts'
-import { files, pages } from '../schema.ts'
+import { databaseRows, databases, files, pages } from '../schema.ts'
 
 export type FileRow = typeof files.$inferSelect
 
 export function filesRepo(tx: Tx, teamId: string) {
   const own = (id: string) => and(eq(files.teamId, teamId), eq(files.id, id))
+  /** A row of a database whose page is live shows it. */
+  const shownByLiveDatabase = async (id: string) => {
+    const [found] = await tx.select({ id: databaseRows.id }).from(databaseRows)
+      .innerJoin(databases, and(eq(databases.teamId, databaseRows.teamId), eq(databases.id, databaseRows.databaseId)))
+      .innerJoin(pages, and(eq(pages.teamId, databases.teamId), eq(pages.id, databases.pageId)))
+      .where(and(eq(databaseRows.teamId, teamId), isNull(pages.deletedAt), sql`${databaseRows.values}::text like ${`%${id}%`}`)).limit(1)
+    return !!found
+  }
   return {
     async create(input: Pick<FileRow, 'id' | 'pageId' | 's3Key' | 'filename' | 'mime' | 'size'>): Promise<FileRow> {
       const [row] = await tx.insert(files).values({ ...input, teamId }).returning()
@@ -30,7 +38,7 @@ export function filesRepo(tx: Tx, teamId: string) {
         eq(pages.teamId, teamId), isNull(pages.deletedAt),
         sql`(${pages.id} = ${row.pageId} or ${pages.contentJson}::text like ${`%${id}%`})`,
       )).limit(1)
-      if (!page) throw new NotFoundError()
+      if (!page && !await shownByLiveDatabase(id)) throw new NotFoundError()
       return row
     },
     listUploaded: async (ids: string[]): Promise<FileRow[]> =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertValue, type Field, keepsValue, newView, normalizeValue, parseNumber, queryRows, type Row, sanitizeField, sanitizeView, summarize } from '../src/model.ts'
+import { convertValue, type Field, isFileField, keepsValue, newView, normalizeValue, parseNumber, queryRows, type Row, sanitizeField, sanitizeView, summarize } from '../src/model.ts'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const field = (n: number, type: Field['type'], extra: Partial<Field> = {}): Field => ({ id: id(n), name: type, type, ...extra })
@@ -55,6 +55,24 @@ describe('values', () => {
     expect(convertValue('pas une date', name, due)).toBeNull()
     expect(convertValue('oui', name, done)).toBe(true)
     expect(convertValue([id(301)], client, name)).toBeNull()
+  })
+  it('of files and images are ids of files, twenty at most', () => {
+    const attached = field(9, 'file')
+    const pictures = field(10, 'image')
+    expect([attached, pictures, name].map(isFileField)).toEqual([true, true, false])
+    expect(normalizeValue(attached, [id(1), id(1), id(2)])).toEqual([id(1), id(2)])
+    expect(normalizeValue(pictures, [])).toBeNull()
+    for (const bad of [id(1), ['a.png'], Array.from({ length: 21 }, (_, n) => id(n))]) expect(normalizeValue(attached, bad)).toBeUndefined()
+    // Between files and images they stay; anywhere else they would be lost.
+    expect(convertValue([id(1)], pictures, attached)).toEqual([id(1)])
+    expect(convertValue([id(1)], attached, name)).toBeNull()
+    expect(convertValue('a', name, attached)).toBeNull()
+    expect(keepsValue([id(1)], [id(1)], attached, pictures)).toBe(true)
+    expect(keepsValue([id(1)], undefined, attached, name)).toBe(false)
+    // Their names are what reads outside of the app; the search leaves them out.
+    const labels = { fileName: (key: string) => (key === id(1) ? 'devis.pdf' : undefined) }
+    expect(queryRows([name, attached], [{ id: id(1), position: 1, values: { [attached.id]: [id(1), id(2)] } }], { search: 'devis' }, labels)).toHaveLength(1)
+    expect(names(queryRows([name, attached], [{ id: id(1), position: 1, values: { [name.id]: 'a', [attached.id]: [id(1)] } }, { id: id(2), position: 2, values: { [name.id]: 'b' } }], { filter: { match: 'all', conditions: [condition(attached, 'empty')] } }))).toEqual(['b'])
   })
 })
 
@@ -120,6 +138,8 @@ it('tells when a change of type loses something', () => {
 describe('definitions received from a client', () => {
   it('fields', () => {
     expect(sanitizeField({ id: id(1), name: ' Prix ', type: 'currency', currency: 'XXX', evil: 1 })).toEqual({ id: id(1), name: 'Prix', type: 'currency', currency: 'EUR' })
+    expect(sanitizeField({ id: id(1), name: 'Notes', type: 'text', multiline: true })).toEqual({ id: id(1), name: 'Notes', type: 'text', multiline: true })
+    for (const raw of [{ type: 'text', multiline: 'yes' }, { type: 'number', multiline: true }]) expect(sanitizeField({ id: id(1), name: 'x', ...raw })).not.toHaveProperty('multiline')
     for (const bad of [null, {}, { id: 'x', type: 'text' }, { id: id(1), type: 'nope' }, { id: id(1), type: 'select', options: [{ id: 'x', name: 'a' }] }, { id: id(1), type: 'select', options: [null] }]) expect(sanitizeField(bad)).toBeNull()
   })
   it('views only keep what exists', () => {

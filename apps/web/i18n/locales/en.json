@@ -576,6 +576,8 @@
       "multiSelect": "Multi-select",
       "checkbox": "Checkbox",
       "url": "URL",
+      "file": "Files",
+      "image": "Images",
       "relation": "Relation to a page"
     },
     "field": {
@@ -596,7 +598,8 @@
       "visible": "Visible fields",
       "remove": "Delete field",
       "removeTitle": "Delete the field “{name}”?",
-      "removeHelp": "Its values will be deleted in every row."
+      "removeHelp": "Its values will be deleted in every row.",
+      "multiline": "Several lines"
     },
     "summaries": {
       "none": "None",
@@ -673,7 +676,16 @@
       "down": "Move down",
       "removed": "Row deleted"
     },
-    "summary": "{count} · rows are not pages, “Page” fields point to pages"
+    "summary": "{count} · rows are not pages, “Page” fields point to pages",
+    "files": {
+      "add": "Add a file",
+      "addImage": "Add an image",
+      "drop": "No files. Drop some here.",
+      "dropImages": "No images. Drop some here.",
+      "remove": "Remove {name}",
+      "full": "{n} files at most.",
+      "missing": "File not found"
+    }
   },
   "public": {
     "lockedTitle": "This page is protected",

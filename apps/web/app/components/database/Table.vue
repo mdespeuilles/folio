@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { type CellValue, type Field, type FieldOption, type Row, summarize, type View } from '@folio/db/model'
+import { type CellValue, type Field, type FieldOption, isFileField, type Row, summarize, type View } from '@folio/db/model'
+import type { FileInfo } from '~/composables/useTeamDatabase'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ db: DatabaseHandle, view: View, fields: Field[], rows: Row[], editable: boolean }>()
@@ -73,7 +74,7 @@ function onKeydown(event: KeyboardEvent, row: string, field: Field) {
 }
 
 const setOptions = (field: Field, options: FieldOption[], removed: string[]) => props.db.putField({ ...field, options }, undefined, removed)
-const commit = (row: string, field: Field, next: CellValue | null) => props.db.setValue(row, field.id, next)
+const commit = (row: string, field: Field, next: CellValue | null, files?: FileInfo[]) => props.db.setValue(row, field.id, next, files)
 
 function rowItems(row: Row): DropdownMenuItem[][] {
   const index = props.rows.findIndex(item => item.id === row.id)
@@ -182,7 +183,7 @@ defineExpose({ focusRow: (id: string) => {
           >
             <DatabaseValueInput
               v-if="isEditing(row.id, field.id) && isTyped(field)" :field="field" :value="row.values[field.id]" :label="field.name" :initial="editing?.initial" autofocus
-              @commit="next => commit(row.id, field, next)" @leave="direction => leave(row.id, field.id, direction)" @click.stop
+              :multiline="field.type === 'text' && field.multiline" @commit="next => commit(row.id, field, next)" @leave="direction => leave(row.id, field.id, direction)" @click.stop
             />
             <input v-else-if="field.type === 'checkbox'" type="checkbox" tabindex="-1" class="pointer-events-none size-4 accent-folio-500" :checked="row.values[field.id] === true" :aria-label="field.name">
             <UPopover v-else-if="isEditing(row.id, field.id)" :open="true" :content="{ align: 'start', onCloseAutoFocus: (event: Event) => event.preventDefault() }" @update:open="closePicker(row.id, field.id)">
@@ -191,6 +192,7 @@ defineExpose({ focusRow: (id: string) => {
               </div>
               <template #content>
                 <DatabaseRelationPicker v-if="field.type === 'relation'" :field="field" :value="row.values[field.id]" @update="next => commit(row.id, field, next)" @close="closePicker(row.id, field.id)" />
+                <DatabaseFilePicker v-else-if="isFileField(field)" :field="field" :value="row.values[field.id]" :page-id="db.data.value!.pageId" @update="(next, files) => commit(row.id, field, next, files)" @close="closePicker(row.id, field.id)" />
                 <DatabaseOptionPicker v-else :field="field" :value="row.values[field.id]" :editable="editable" @update="next => commit(row.id, field, next)" @options="(options, removed) => setOptions(field, options, removed)" @close="closePicker(row.id, field.id)" />
               </template>
             </UPopover>

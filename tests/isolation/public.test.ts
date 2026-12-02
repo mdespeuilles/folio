@@ -15,8 +15,9 @@ let child: string
 let grandchild: string
 let secret: string
 let slug: string
-let files: Record<'shown' | 'hidden' | 'child', string>
+let files: Record<'shown' | 'hidden' | 'child' | 'row' | 'annex' | 'filtered' | 'secretRow', string>
 const NAME = crypto.randomUUID()
+const [PHOTO, ANNEX] = [crypto.randomUUID(), crypto.randomUUID()]
 const PRICE = crypto.randomUUID()
 const LINK = crypto.randomUUID()
 const STATUS = crypto.randomUUID()
@@ -65,19 +66,19 @@ beforeAll(async () => {
   child = await create('Enfant', root)
   grandchild = await create('Petit-enfant', child)
   secret = await create('Titre confidentiel')
-  files = { shown: await upload(a, root), hidden: await upload(a, root), child: await upload(a, child) }
+  files = { shown: await upload(a, root), hidden: await upload(a, root), child: await upload(a, child), row: await upload(a, root), annex: await upload(a, root), filtered: await upload(a, root), secretRow: await upload(a, secret) }
   const base = (pageId: string, title: string) => ({
     id: crypto.randomUUID(), pageId, title,
-    fields: [{ id: NAME, name: 'Nom', type: 'text' }, { id: PRICE, name: 'ChampMasqué', type: 'number' }, { id: LINK, name: 'Page', type: 'relation' }, { id: STATUS, name: 'Statut', type: 'select', options: OPTIONS }],
+    fields: [{ id: NAME, name: 'Nom', type: 'text' }, { id: PRICE, name: 'ChampMasqué', type: 'number' }, { id: LINK, name: 'Page', type: 'relation' }, { id: STATUS, name: 'Statut', type: 'select', options: OPTIONS }, { id: PHOTO, name: 'Photo', type: 'image' }, { id: ANNEX, name: 'Annexe', type: 'file' }],
     views: [
-      { id: crypto.randomUUID(), name: 'Publique', type: 'table', hidden: [PRICE], filter: { match: 'all', conditions: [{ id: crypto.randomUUID(), fieldId: NAME, operator: 'notContains', value: 'filtrée' }] }, sorts: [], widths: {}, summaries: {} },
+      { id: crypto.randomUUID(), name: 'Publique', type: 'table', hidden: [PRICE, ANNEX], filter: { match: 'all', conditions: [{ id: crypto.randomUUID(), fieldId: NAME, operator: 'notContains', value: 'filtrée' }] }, sorts: [], widths: {}, summaries: {} },
       { id: crypto.randomUUID(), name: 'VueInterne', type: 'table', hidden: [], filter: { match: 'all', conditions: [] }, sorts: [], widths: {}, summaries: {} },
     ],
   })
   const shown = (await a.request('POST', a.api('/databases'), base(root, 'Projets'))).data.id
   const hidden = (await a.request('POST', a.api('/databases'), base(secret, 'BaseSecrète'))).data.id
-  for (const values of [{ [NAME]: 'Ligne visible', [PRICE]: 987654, [LINK]: [child, secret], [STATUS]: OPTIONS[0]!.id }, { [NAME]: 'Ligne filtrée' }]) await a.request('POST', a.api(`/databases/${shown}/rows`), { id: crypto.randomUUID(), values })
-  await a.request('POST', a.api(`/databases/${hidden}/rows`), { id: crypto.randomUUID(), values: { [NAME]: 'Ligne secrète' } })
+  for (const values of [{ [NAME]: 'Ligne visible', [PRICE]: 987654, [LINK]: [child, secret], [STATUS]: OPTIONS[0]!.id, [PHOTO]: [files.row], [ANNEX]: [files.annex] }, { [NAME]: 'Ligne filtrée', [PHOTO]: [files.filtered] }]) await a.request('POST', a.api(`/databases/${shown}/rows`), { id: crypto.randomUUID(), values })
+  await a.request('POST', a.api(`/databases/${hidden}/rows`), { id: crypto.randomUUID(), values: { [NAME]: 'Ligne secrète', [PHOTO]: [files.secretRow] } })
   await write(root, [
     paragraph(text('Bonjour '), text('ici', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]), text('là', [{ type: 'link', attrs: { href: 'https://example.com' } }])),
     paragraph({ type: 'mention', attrs: { kind: 'user', target: a.user.id, label: 'alice' } }, { type: 'mention', attrs: { kind: 'page', target: secret, label: 'Titre confidentiel' } }, { type: 'mention', attrs: { kind: 'page', target: child, label: 'Enfant' } }),
@@ -103,7 +104,8 @@ describe('what leaves the server', () => {
     const { status, data, text: raw } = await open()
     expect(status).toBe(200)
     expect(data).toMatchObject({ locked: false, rootId: root, page: { title: 'Racine', ancestors: [], children: [] } })
-    for (const word of ['confidentiel', 'Enfant', secret, child, a.user.id, a.team.id, a.team.slug, 'javascript', 'tracker', 'ChampMasqué', '987654', 'filtrée', 'VueInterne', 'OptionInutilisée', 'BaseSecrète', 'secrète', 'email']) expect(raw, word).not.toContain(word)
+    for (const word of ['confidentiel', 'Enfant', secret, child, a.user.id, a.team.id, a.team.slug, 'javascript', 'tracker', 'ChampMasqué', '987654', 'filtrée', 'VueInterne', 'OptionInutilisée', 'BaseSecrète', 'secrète', 'email', files.annex, files.filtered, files.secretRow, 'Annexe']) expect(raw, word).not.toContain(word)
+    expect(raw).toContain(files.row)
     for (const word of ['Bonjour', 'Ligne visible', 'Projets', 'Visible', '@', 'https://example.com'].filter(item => item !== '@')) expect(raw, word).toContain(word)
   })
   it('the same on the page rendered by the server', async () => {
@@ -120,6 +122,10 @@ describe('what leaves the server', () => {
   it('a public file only, through a short signed address', async () => {
     const { status, headers } = await open(`/files/${files.shown}?page=${root}`)
     expect(status).toBe(302)
+    // What the first view of a database of the page shows.
+    expect((await open(`/files/${files.row}?page=${root}`)).status).toBe(302)
+    for (const file of [files.annex, files.filtered, files.secretRow]) expect((await open(`/files/${file}?page=${root}`)).status, file).toBe(404)
+    expect((await open(`/files/${files.secretRow}?page=${secret}`)).status).toBe(404)
     const url = new URL(headers.get('location')!)
     expect(Number(url.searchParams.get('X-Amz-Expires'))).toBeLessThanOrEqual(300)
     expect(url.pathname).toContain(`/teams/${a.team.id}/files/${files.shown}`)

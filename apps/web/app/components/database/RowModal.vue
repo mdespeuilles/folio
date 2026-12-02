@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Field, FieldOption } from '@folio/db/model'
+import { type Field, type FieldOption, isFileField } from '@folio/db/model'
 
 const props = defineProps<{ db: DatabaseHandle, editable: boolean }>()
 const rowId = defineModel<string | null>({ required: true })
@@ -34,6 +34,7 @@ const setOptions = (field: Field, options: FieldOption[], removed: string[]) => 
               </div>
               <template #content>
                 <DatabaseRelationPicker v-if="field.type === 'relation'" :field="field" :value="row.values[field.id]" @update="next => db.setValue(row!.id, field.id, next)" @close="picking = undefined" />
+                <DatabaseFilePicker v-else-if="isFileField(field)" :field="field" :value="row.values[field.id]" :page-id="db.data.value!.pageId" @update="(next, files) => db.setValue(row!.id, field.id, next, files)" @close="picking = undefined" />
                 <DatabaseOptionPicker v-else :field="field" :value="row.values[field.id]" editable @update="next => db.setValue(row!.id, field.id, next)" @options="(options, removed) => setOptions(field, options, removed)" @close="picking = undefined" />
               </template>
             </UPopover>

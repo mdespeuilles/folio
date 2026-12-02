@@ -1,6 +1,6 @@
 # Point d'avancement
 
-Dernière mise à jour : 01/12/2026. Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
+Dernière mise à jour : 02/12/2026. Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
 
 ## Où en est-on
 
@@ -15,7 +15,7 @@ Dernière mise à jour : 01/12/2026. Les règles et la feuille de route sont dan
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
-Dernière migration : `0009_oauth`. Dernière vérification complète, le 01/12/2026 avec les colonnes dans le MCP : lint, types, 296 tests Vitest, 69 parcours Playwright (sur macOS).
+Dernière migration : `0009_oauth`. Dernière vérification complète, le 02/12/2026 avec les champs Fichiers, Images et texte sur plusieurs lignes : lint, types, 299 tests Vitest, 70 parcours Playwright (sur macOS).
 
 ## Étape 5 : ce qui reste à valider
 
@@ -36,6 +36,8 @@ Fait sur le NAS, avec le vrai connecteur Claude (OAuth, par l'adresse seule, à 
 ## Vient d'être fait
 
 `create_database` et `update_database`, puis `list_files`, `get_file`, `add_file` et `create_upload` (01/12/2026), pas encore installés sur le NAS. Choix dans [decisions.md](decisions.md). Aucune migration, aucune dépendance. Pas prévu : renommer une option, gérer les vues, la couverture d'une page, supprimer.
+
+Puis, le 02/12/2026, à la demande de Maxence : dans les bases, l'option « Plusieurs lignes » des champs texte, et les champs Fichiers et Images (interface, page publique, export, MCP). Aucune migration, aucune dépendance. Pas encore relu par Maxence.
 
 À faire ensuite : publier, mettre le NAS à jour, reconnecter Claude pour qu'il voie les nouveaux outils, puis reprendre la validation ci-dessus avec une base.
 

@@ -576,6 +576,8 @@
       "multiSelect": "Multi-sélection",
       "checkbox": "Case à cocher",
       "url": "URL",
+      "file": "Fichiers",
+      "image": "Images",
       "relation": "Relation vers une page"
     },
     "field": {
@@ -596,7 +598,8 @@
       "visible": "Champs affichés",
       "remove": "Supprimer le champ",
       "removeTitle": "Supprimer le champ « {name} » ?",
-      "removeHelp": "Ses valeurs seront supprimées dans toutes les lignes."
+      "removeHelp": "Ses valeurs seront supprimées dans toutes les lignes.",
+      "multiline": "Plusieurs lignes"
     },
     "summaries": {
       "none": "Aucun",
@@ -673,7 +676,16 @@
       "down": "Descendre",
       "removed": "Ligne supprimée"
     },
-    "summary": "{count} · les lignes ne sont pas des pages, les champs « Page » pointent vers des pages"
+    "summary": "{count} · les lignes ne sont pas des pages, les champs « Page » pointent vers des pages",
+    "files": {
+      "add": "Ajouter un fichier",
+      "addImage": "Ajouter une image",
+      "drop": "Aucun fichier. Déposez-en ici.",
+      "dropImages": "Aucune image. Déposez-en ici.",
+      "remove": "Retirer {name}",
+      "full": "{n} fichiers au plus.",
+      "missing": "Fichier introuvable"
+    }
   },
   "public": {
     "lockedTitle": "Cette page est protégée",

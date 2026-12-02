@@ -1,13 +1,15 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import type { Tx } from '../client.ts'
 import { ConflictError, InvalidError, NotFoundError } from '../errors.ts'
-import { convertValue, type Field, LIMITS, normalizeValue, OPTION_COLORS, type Row, rowSearchText, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
-import { databaseRows, databases, pages } from '../schema.ts'
+import { convertValue, type Field, isFileField, LIMITS, normalizeValue, OPTION_COLORS, type Row, rowSearchText, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
+import { databaseRows, databases, files, pages } from '../schema.ts'
 import { toPrefixQuery } from './search.ts'
 
 const summary = { id: databases.id, pageId: databases.pageId, title: databases.title, icon: databases.icon, color: databases.color }
 export type DatabaseSummary = Pick<typeof databases.$inferSelect, keyof typeof summary>
-export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[] }
+/** A file that a file or image field shows. */
+export interface FileInfo { id: string, filename: string, mime: string, size: number }
+export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[] }
 /** `snippet` marks the matches between U+0001 and U+0002, as for pages. */
 export interface RowResult { id: string, databaseId: string, databaseTitle: string, icon: string, color: string, title: string, snippet: string }
 export interface NewDatabase { id: string, pageId: string, title: string, icon?: string, color?: string, fields: unknown[], views: unknown[] }
@@ -31,6 +33,18 @@ export async function handOverDatabases(tx: Tx, teamId: string, pageIds: string[
     )).limit(1)
     if (heir) await tx.update(databases).set({ pageId: heir.id }).where(and(eq(databases.teamId, teamId), eq(databases.id, id)))
   }
+}
+
+/** The page of a database, outside of `pageIds`, whose rows show this file: it inherits the file. */
+export async function databaseShowingFile(tx: Tx, teamId: string, fileId: string, pageIds: string[] = []): Promise<string | null> {
+  const [found] = await tx.select({ pageId: databases.pageId }).from(databaseRows)
+    .innerJoin(databases, and(eq(databases.teamId, databaseRows.teamId), eq(databases.id, databaseRows.databaseId)))
+    .where(and(
+      eq(databaseRows.teamId, teamId),
+      like(sql`${databaseRows.values}::text`, `%${fileId}%`),
+      ...(pageIds.length ? [sql`${databases.pageId} not in ${pageIds}`] : []),
+    )).limit(1)
+  return found?.pageId ?? null
 }
 
 export function databasesRepo(tx: Tx, teamId: string) {
@@ -60,6 +74,8 @@ export function databasesRepo(tx: Tx, teamId: string) {
     const values: RowValues = {}
     const cleared: string[] = []
     const linked = new Set<string>()
+    const attached = new Set<string>()
+    const images = new Set<string>()
     for (const [fieldId, raw] of Object.entries(input)) {
       const field = fields.find(item => item.id === fieldId)
       if (!field) continue // removed meanwhile by someone else
@@ -68,6 +84,14 @@ export function databasesRepo(tx: Tx, teamId: string) {
       if (value === null) { cleared.push(fieldId); continue }
       values[fieldId] = value
       if (field.type === 'relation') (value as string[]).forEach(id => linked.add(id))
+      if (isFileField(field)) (value as string[]).forEach(id => (field.type === 'image' ? images : attached).add(id))
+    }
+    // Files of the team, uploaded; an image field only takes images.
+    const wanted = [...new Set([...attached, ...images])]
+    if (wanted.length) {
+      const found = await tx.select({ id: files.id, mime: files.mime }).from(files).where(and(eq(files.teamId, teamId), inArray(files.id, wanted), isNotNull(files.uploadedAt)))
+      if (found.length !== wanted.length) throw new NotFoundError()
+      if (found.some(file => images.has(file.id) && !file.mime.startsWith('image/'))) throw new InvalidError()
     }
     if (linked.size) {
       const found = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), inArray(pages.id, [...linked])))
@@ -134,7 +158,12 @@ export function databasesRepo(tx: Tx, teamId: string) {
     async get(id: string): Promise<DatabaseContent> {
       const { deletedAt, ...database } = await find(id)
       const rows = await tx.select(rowColumns).from(databaseRows).where(rowsOf(id)).orderBy(...order)
-      return { ...database, readOnly: deletedAt !== null, rows }
+      const shown = database.fields.filter(isFileField)
+      const ids = [...new Set(rows.flatMap(row => shown.flatMap(field => (row.values[field.id] as string[] | undefined) ?? [])))]
+      const found = ids.length
+        ? await tx.select({ id: files.id, filename: files.filename, mime: files.mime, size: files.size }).from(files).where(and(eq(files.teamId, teamId), inArray(files.id, ids), isNotNull(files.uploadedAt)))
+        : []
+      return { ...database, readOnly: deletedAt !== null, rows, files: found }
     },
 
     /** Safe to send twice: the second call returns what the first one created. */

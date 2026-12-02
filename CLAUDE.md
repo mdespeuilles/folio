@@ -82,7 +82,7 @@ Toutes les tables sauf `users` portent un `team_id` (uuid, NOT NULL, FK vers `te
 - `databases` : id, team_id, page_id (page hôte), title, icon, color, fields (jsonb : liste typée des champs), views (jsonb).
 - `database_rows` : id, team_id, database_id, position, values (jsonb, clé = id du champ).
   - **Une ligne n'est PAS une page.**
-  - Types de champ : texte, nombre, montant, date, sélection, multi-sélection, case à cocher, URL, **relation vers une page** (stocke des `page.id`).
+  - Types de champ : texte (sur une ou plusieurs lignes), nombre, montant, date, sélection, multi-sélection, case à cocher, URL, fichiers et images (stockent des `files.id`), **relation vers une page** (stocke des `page.id`).
 - `files` : id, team_id, page_id, s3_key (toujours sous `teams/<team_id>/`), filename, mime, size, created_at.
 - `shares` :
   - id, team_id, page_id, slug (aléatoire, non devinable, unique pour toute l'instance), enabled, include_children ;

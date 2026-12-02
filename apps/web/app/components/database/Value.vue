@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import type { CellValue, Field } from '@folio/db/model'
+import { type CellValue, type Field, isFileField } from '@folio/db/model'
 
 const props = defineProps<{ field: Field, value: CellValue | undefined }>()
 const { t } = useI18n()
 const { slug, byId } = usePages()
 const { text } = useValueFormat()
+const known = inject(DATABASE_FILES, ref([]))
+const files = computed(() => (Array.isArray(props.value) && isFileField(props.field) ? props.value : []).flatMap(id => known.value.find(file => file.id === id) ?? []))
+const fileUrl = (id: string) => `/api/t/${slug.value}/files/${id}`
 const options = computed(() => {
   const ids = Array.isArray(props.value) ? props.value : [props.value]
   return ids.flatMap(id => props.field.options?.find(option => option.id === id) ?? [])
@@ -29,6 +32,17 @@ const host = computed(() => {
       <PageTile :icon="page.icon" :color="page.color" size="xs" /><span class="truncate">{{ page.title || t('page.untitled') }}</span>
     </NuxtLink>
   </span>
+  <span v-else-if="isFileField(field)" class="flex flex-wrap gap-1">
+    <template v-for="file in files" :key="file.id">
+      <a v-if="field.type === 'image' && isImageType(file.mime)" :href="fileUrl(file.id)" target="_blank" rel="noopener" class="block shrink-0" :title="file.filename" @click.stop>
+        <img :src="fileUrl(file.id)" :alt="file.filename" loading="lazy" class="h-8 w-auto max-w-24 rounded border border-default object-cover">
+      </a>
+      <a v-else :href="fileUrl(file.id)" target="_blank" rel="noopener" class="inline-flex max-w-full items-center gap-1 rounded-md bg-elevated px-2 py-0.5 hover:bg-accented" @click.stop>
+        <UIcon name="i-lucide-paperclip" class="size-3.5 shrink-0 text-muted" /><span class="truncate">{{ file.filename }}</span>
+      </a>
+    </template>
+  </span>
+  <span v-else-if="field.type === 'text' && field.multiline" class="block whitespace-pre-line break-words">{{ value }}</span>
   <span v-else class="block truncate" :class="{ tabular: field.type === 'number' || field.type === 'currency' }">{{ text(field, value) }}</span>
 </template>
 

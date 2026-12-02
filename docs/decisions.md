@@ -97,6 +97,10 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Le premier champ est le titre de la ligne : toujours un texte, jamais supprimé. Une valeur vide n'a pas de clé dans `values`.
 - Un champ relation stocke des `pages.id`. Le serveur refuse (404) une page d'une autre équipe. Une page à la corbeille disparaît de l'affichage et revient avec sa restauration.
 - Changer le type d'un champ convertit ce qui peut l'être ; le reste est vidé.
+- Ajouté le 02/12/2026, à la demande de Maxence :
+  - **Plusieurs lignes** : une option des champs texte (`multiline`), pas un type à part. Les filtres et les conversions restent ceux du texte. Dans le tableau, le texte s'affiche sur toutes ses lignes ; Maj+Entrée y ajoute une ligne, Entrée valide. Le titre reste sur une ligne. La fiche d'une ligne gardait déjà une zone de plusieurs lignes pour tous les textes : inchangé.
+  - **Fichiers** et **Images** : deux types, qui stockent des `files.id` (20 au plus). Le serveur refuse (404) un fichier d'une autre équipe, ou pas encore envoyé ; un champ Images refuse ce qui n'est pas une image. Ils passent l'un dans l'autre sans perte ; vers un autre type, ils sont vidés. Filtres : vide ou non vide. Ils ne sont pas dans la recherche.
+  - Les fichiers sont envoyés sur la page de la base. Retirer un fichier d'une cellule ne l'efface pas : comme pour une image retirée d'une page, il part avec la suppression définitive de la page. Si la base vit ailleurs à ce moment-là, la page qui l'affiche garde les fichiers que ses lignes montrent.
 
 ### Écritures
 - Les bases ne sont pas dans Yjs : elles passent par l'API, cellule par cellule (`values || patch`). Deux personnes peuvent modifier deux cellules d'une même ligne.
@@ -110,7 +114,7 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - La vue affichée est un choix personnel (navigateur) ; filtres, tris, largeurs et champs masqués sont communs.
 
 ### Export
-- Markdown : le bloc devient un tableau. JSON : les bases affichées sont jointes en entier. CSV : les lignes de la vue, telles que filtrées et triées. Les nombres et les dates gardent une forme neutre (`1200.5`, `2026-12-12`).
+- Markdown : le bloc devient un tableau ; les fichiers des champs Fichiers et Images sont dans le ZIP, et la cellule donne leur chemin. JSON : les bases affichées sont jointes en entier. CSV : les lignes de la vue, telles que filtrées et triées. Les nombres et les dates gardent une forme neutre (`1200.5`, `2026-12-12`).
 
 ## Étape 4
 
@@ -126,6 +130,7 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Une base n'est visible que si sa page hôte l'est. Seule sa première vue sort : ni champs masqués, ni lignes filtrées, ni options inutilisées.
 - Un fichier n'est servi que si la page publique l'affiche, par une URL signée de 5 minutes (1 heure pour une vidéo).
 - La page est rendue par le serveur, sans charger l'éditeur, et n'appelle aucune route de l'équipe.
+- Fichiers et images d'une base : seulement ceux de la première vue (champs affichés, lignes filtrées), par une adresse signée courte, comme les images de la page.
 
 ### Mot de passe
 - argon2 ; 10 essais par visiteur et 300 au total par quart d'heure. Le cookie (30 jours, HttpOnly) est signé avec `NUXT_APP_SECRET` et dépend du mot de passe : le changer verrouille la page pour tous.
@@ -156,6 +161,7 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Colonnes : la syntaxe est dans la description des outils. Mal écrites, elles sont refusées avec la bonne forme, au lieu de laisser des commentaires dans la page ; de même au-delà de 5 ou en dessous de 2, sauf pour une rangée que la page a déjà.
 - Code en ligne avec une autre mise en forme (``**`code`**``), que le schéma n'admet pas : le code est gardé seul, ou le lien s'il y en a un. Vaut aussi pour l'import et le collage.
 - `upsert_rows` écrit toutes les lignes, ou aucune. Les options inconnues sont refusées, sauf `create_options`.
+- Champs Fichiers et Images : `upsert_rows` prend des `file_id` envoyés sur la page de la base, par `create_upload` ou par `add_file` avec `in_page: false` (le fichier est stocké sans bloc dans la page). Un fichier d'une autre page est refusé, pour qu'il reste avec la base.
 - `create_database` crée la base (première colonne texte, une vue tableau nommée dans la langue de la personne), puis place son bloc par le document Yjs. Les deux ne sont pas dans la même transaction : la base d'abord, pour que les onglets la trouvent ; si le bloc ne peut pas être placé, elle est retirée, sauf si quelqu'un y a déjà écrit. Si la connexion se coupe juste après l'envoi, un bloc peut rester sans sa base.
 - `update_database` renomme, ajoute et modifie des champs, tout ou rien, et ne supprime rien. Sont refusés : un changement de type qui perdrait une valeur ou une liste d'options, ou qui toucherait un champ filtré par une vue (le filtre décide aussi de ce qu'une page publique montre).
 - Fichiers (demandé par Maxence le 01/12/2026) : `add_file` prend une adresse web publique (25 Mo), des données en base64 (2,5 Mo, limite d'une requête) ou un fichier envoyé droit vers S3 par une URL signée (`create_upload`, 200 Mo, 25 Mo pour une image). Dans les deux premiers cas c'est `web` qui écrit dans S3, par l'API S3 : un programme n'est pas un navigateur.
