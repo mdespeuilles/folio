@@ -1,6 +1,6 @@
 # Point d'avancement
 
-Dernière mise à jour : 02/12/2026. Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
+Dernière mise à jour : 02/12/2026 (étape 5 validée). Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
 
 ## Où en est-on
 
@@ -10,36 +10,28 @@ Dernière mise à jour : 02/12/2026. Les règles et la feuille de route sont dan
 | 2. Reste des blocs | Validée |
 | 3. Bases de données | Validée |
 | 4. Pages publiques | Validée |
-| 5. MCP | Développée et installée sur le NAS, **validation en cours** |
-| 6. IA intégrée | Pas commencée (attend la validation de l'étape 5) |
+| 5. MCP | Validée (02/12/2026) |
+| 6. IA intégrée | **Prochaine**, pas commencée |
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
 Dernière migration : `0009_oauth`. Dernière vérification complète, le 02/12/2026 avec les champs Fichiers, Images et texte sur plusieurs lignes : lint, types, 299 tests Vitest, 70 parcours Playwright (sur macOS).
 
-## Étape 5 : ce qui reste à valider
+## Étape 5 : validation
 
-Fait sur le NAS, avec le vrai connecteur Claude (OAuth, par l'adresse seule, à travers Cloudflare) :
-- [x] connexion, choix de l'équipe, lecture et écriture ;
-- [x] lister les pages et les bases, lire une page ;
-- [x] `insert_blocks` : blocs ajoutés puis relus.
+Validée par Maxence le 02/12/2026, sur le NAS, avec le vrai connecteur Claude (OAuth par l'adresse seule, à travers Cloudflare) :
+- connexion, choix de l'équipe, lecture et écriture ;
+- les 16 outils, dont `create_database`, `update_database`, `add_file` (image dans la page et dans un champ Images), `get_file` et `list_files` ;
+- tout est apparu en direct dans l'onglet ouvert, sans recharger.
 
-À faire :
-- [ ] confirmer que les blocs apparaissent en direct dans un onglet ouvert ;
-- [ ] créer et modifier une base (`create_database`, `update_database`) ;
-- [ ] fichiers : ajouter une image par son adresse, joindre un fichier, relire une image ;
-- [ ] lignes d'une base (`query_database`, `upsert_rows`) ;
-- [ ] `create_page`, `update_page`, `update_block`, `delete_block` ;
-- [ ] « Déconnecter » dans « Accès MCP » : l'accès tombe aussitôt ;
-- [ ] connexion depuis Claude Code, et par un jeton.
+Non essayés à la main, couverts par les tests automatiques : « Déconnecter » dans « Accès MCP », la connexion depuis Claude Code, le jeton manuel.
 
-## Vient d'être fait
+## À reprendre en premier
 
-`create_database` et `update_database`, puis `list_files`, `get_file`, `add_file` et `create_upload` (01/12/2026), pas encore installés sur le NAS. Choix dans [decisions.md](decisions.md). Aucune migration, aucune dépendance. Pas prévu : renommer une option, gérer les vues, la couverture d'une page, supprimer.
-
-Puis, le 02/12/2026, à la demande de Maxence : dans les bases, l'option « Plusieurs lignes » des champs texte, et les champs Fichiers et Images (interface, page publique, export, MCP). Aucune migration, aucune dépendance. Pas encore relu par Maxence.
-
-À faire ensuite : publier, mettre le NAS à jour, reconnecter Claude pour qu'il voie les nouveaux outils, puis reprendre la validation ci-dessus avec une base.
+L'étape 6 (IA intégrée), sur « go étape 6 ». Avant de commencer, décider :
+- l'historique des versions des pages (ci-dessous) ;
+- la clé API et le modèle ;
+- la recherche sémantique (pgvector, fournisseur d'embeddings).
 
 ## Questions ouvertes
 
