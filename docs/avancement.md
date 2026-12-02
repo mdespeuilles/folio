@@ -1,6 +1,6 @@
 # Point d'avancement
 
-Dernière mise à jour : 02/12/2026 (étape 5 validée). Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
+Dernière mise à jour : 02/12/2026 (étape 6 commencée). Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
 
 ## Où en est-on
 
@@ -11,7 +11,7 @@ Dernière mise à jour : 02/12/2026 (étape 5 validée). Les règles et la feuil
 | 3. Bases de données | Validée |
 | 4. Pages publiques | Validée |
 | 5. MCP | Validée (02/12/2026) |
-| 6. IA intégrée | **Prochaine**, pas commencée |
+| 6. IA intégrée | **En cours** : parties 1 à 3 faites, à relire par Maxence |
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
@@ -25,6 +25,17 @@ Validée par Maxence le 02/12/2026, sur le NAS, avec le vrai connecteur Claude (
 - tout est apparu en direct dans l'onglet ouvert, sans recharger.
 
 Non essayés à la main, couverts par les tests automatiques : « Déconnecter » dans « Accès MCP », la connexion depuis Claude Code, le jeton manuel.
+
+## Étape 6 : où en est-on
+
+Découpage validé le 02/12/2026, une vérification par Maxence entre les parties :
+1. **Socle IA** : fait. `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_EFFORT` ; route `POST /api/t/:team/ai/complete` en streaming, isolée par équipe ; sans clé, l'IA est masquée.
+2. **Bloc IA** : fait. « / » puis « Demander à l'IA », ou Espace sur une ligne vide ; aperçu en direct ; Accepter, Insérer en dessous, Réessayer, Annuler ; version « avant » gardée dans l'historique.
+3. **Actions sur la sélection** : fait. « Demander à l'IA » dans la barre de mise en forme : améliorer, corriger, raccourcir, développer, simplifier, résumer, traduire, continuer, ou consigne libre.
+4. **Recherche sémantique** : à faire (pgvector, embeddings locaux, migration à présenter).
+5. **Assistant latéral** : à faire (questions sur les pages de l'équipe, avec les sources).
+
+Tests : un faux serveur Anthropic (`tests/support/fake-anthropic.ts`) répond dans les piles de test ; elles n'appellent jamais la vraie API, même si `.env` contient une clé. Pas encore essayé avec la vraie clé.
 
 ## À reprendre en premier
 

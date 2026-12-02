@@ -61,6 +61,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'pages/[id]/versions/index.get.ts': { method: 'GET', path: () => `/pages/${page}/versions` },
   'pages/[id]/versions/[version]/index.get.ts': { method: 'GET', path: () => `/pages/${page}/versions/${version}` },
   'pages/[id]/versions/[version]/restore.post.ts': { method: 'POST', path: () => `/pages/${page}/versions/${version}/restore` },
+  'pages/[id]/versions/checkpoint.post.ts': { method: 'POST', path: () => `/pages/${page}/versions/checkpoint` },
   'pages/[id]/collab-token.post.ts': { method: 'POST', path: () => `/pages/${page}/collab-token` },
   'members/index.get.ts': { method: 'GET', path: () => '/members' },
   'databases/index.get.ts': { method: 'GET', path: () => '/databases' },
@@ -93,8 +94,10 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/index.post.ts': { method: 'POST', path: () => '/files', body: () => ({ pageId: page, filename: 'a.png', mime: 'image/png', size: 10 }) },
   'files/[id]/confirm.post.ts': { method: 'POST', path: () => `/files/${file}/confirm` },
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
+  'ai/index.get.ts': { method: 'GET', path: () => '/ai' },
+  'ai/complete.post.ts': { method: 'POST', path: () => '/ai/complete', body: () => ({ action: 'write', instruction: 'Secret de B' }) },
 }
-const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'connections/index.get.ts', 'search.get.ts', 'unfurl.post.ts']
+const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'connections/index.get.ts', 'search.get.ts', 'unfurl.post.ts', 'ai/index.get.ts', 'ai/complete.post.ts']
 
 describe('isolation between teams', () => {
   it('covers every route', () => {

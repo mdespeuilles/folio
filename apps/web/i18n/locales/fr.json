@@ -53,7 +53,9 @@
     "collab_unavailable": "Le serveur de synchronisation ne répond pas.",
     "method_not_allowed": "Cette méthode n'est pas acceptée ici.",
     "oauth_invalid_client": "Cette demande de connexion n'est pas valide, ou vient d'un site qui n'est pas autorisé.",
-    "too_many_connections": "Vous avez déjà 20 connexions dans cette équipe : retirez-en une."
+    "too_many_connections": "Vous avez déjà 20 connexions dans cette équipe : retirez-en une.",
+    "ai_failed": "L'IA n'a pas pu répondre. Réessayez.",
+    "ai_disabled": "L'IA n'est pas configurée sur ce serveur."
   },
   "auth": {
     "login": "Se connecter",
@@ -164,7 +166,8 @@
       "emphasis": "Mise en valeur",
       "media": "Médias",
       "structure": "Structure",
-      "pages": "Pages et mentions"
+      "pages": "Pages et mentions",
+      "ai": "IA"
     },
     "slash": {
       "label": "Insérer un bloc"
@@ -337,6 +340,12 @@
         "hint": "Affiche ici une base déjà créée",
         "shortcut": "vue",
         "keywords": "base lier database"
+      },
+      "ai": {
+        "label": "Demander à l'IA",
+        "hint": "Rédiger, résumer, compléter",
+        "shortcut": "ia",
+        "keywords": "ai intelligence artificielle rédiger générer claude"
       }
     },
     "block": {
@@ -807,5 +816,32 @@
     "confirmTitle": "Restaurer la version du {date} ?",
     "confirmHelp": "Le contenu et le titre de la page seront remplacés, aussi dans les onglets ouverts. Les lignes des bases ne changent pas.",
     "restored": "Version restaurée"
+  },
+  "ai": {
+    "panel": "Assistant IA",
+    "ask": "Demander à l'IA",
+    "writing": "L'IA écrit…",
+    "stop": "Arrêter",
+    "accept": "Accepter",
+    "insertBelow": "Insérer en dessous",
+    "retry": "Réessayer",
+    "cancel": "Annuler",
+    "send": "Envoyer",
+    "instructionWrite": "Demandez à l'IA d'écrire… (par exemple : un plan de réunion)",
+    "instructionSelection": "Que faire de la sélection ?",
+    "actionsTitle": "Sur la sélection",
+    "language": "Langue de traduction",
+    "defaultLanguage": "anglais",
+    "actions": {
+      "improve": "Améliorer l'écriture",
+      "fix": "Corriger l'orthographe",
+      "shorten": "Raccourcir",
+      "lengthen": "Développer",
+      "simplify": "Simplifier",
+      "summarize": "Résumer",
+      "translate": "Traduire",
+      "continue": "Continuer à écrire"
+    },
+    "preview": "Texte proposé par l'IA"
   }
 }

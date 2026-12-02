@@ -34,7 +34,7 @@ export class Folio {
   }
 
   get title() { return this.page.getByLabel('Titre de la page') }
-  get editor(): Locator { return this.page.locator('.folio-doc') }
+  get editor(): Locator { return this.page.locator('.folio-doc.ProseMirror') }
   get status() { return this.page.getByTestId('sync-status') }
   async saved() { await expect(this.status).toHaveAttribute('data-status', 'saved') }
   async type(text: string) { await this.page.keyboard.type(text) }

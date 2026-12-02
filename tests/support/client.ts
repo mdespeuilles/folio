@@ -6,12 +6,17 @@ export class ApiClient {
   baseUrl: string
   constructor(baseUrl: string) { this.baseUrl = baseUrl }
 
-  async request(method: string, path: string, body?: unknown): Promise<{ status: number, data: any, headers: Headers }> {
-    const response = await fetch(this.baseUrl + path, {
+  /** The response itself, unread: for streams. */
+  raw(method: string, path: string, body?: unknown): Promise<Response> {
+    return fetch(this.baseUrl + path, {
       method, redirect: 'manual',
       headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...(this.#cookie && { cookie: this.#cookie }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+  }
+
+  async request(method: string, path: string, body?: unknown): Promise<{ status: number, data: any, headers: Headers }> {
+    const response = await this.raw(method, path, body)
     const cookie = response.headers.getSetCookie().find(c => c.startsWith('folio-session='))
     if (cookie) this.#cookie = cookie.split(';')[0]!
     const text = await response.text()

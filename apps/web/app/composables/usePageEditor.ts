@@ -57,7 +57,7 @@ const BlockSelection = NodeRange.extend({
   },
 }).configure({ key: 'Mod' })
 
-export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, mentions: MentionMenuState, onEscapeTop: () => void, onMoveBlocks: () => void }) {
+export function usePageEditor(options: { team: string, pageId: string, doc: Y.Doc, editable: boolean, slash: SlashMenuState, mentions: MentionMenuState, onEscapeTop: () => void, onMoveBlocks: () => void, askAi: () => boolean }) {
   const { t } = useI18n()
   const { show } = useApiError()
   const uploads = createUploads()
@@ -192,6 +192,12 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
     name: 'hostBehaviour',
     addKeyboardShortcuts: () => ({
       'Mod-Shift-p': () => { options.onMoveBlocks(); return true },
+      // Space on an empty line of the page asks the AI, as in the block menu.
+      'Space': ({ editor: e }) => {
+        const { $from, empty } = e.state.selection
+        if (!empty || $from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0) return false
+        return options.askAi()
+      },
       'ArrowUp': ({ editor: e }) => {
         const { $from, empty } = e.state.selection
         if (!empty || $from.depth > 1 || $from.index(0) > 0 || !e.view.endOfTextblock('up')) return false
@@ -242,7 +248,7 @@ export function usePageEditor(options: { team: string, pageId: string, doc: Y.Do
       }),
       HostBehaviour,
       BlockSelection,
-      SlashMenu.configure({ state: options.slash, host: { createSubpage, createDatabase } }),
+      SlashMenu.configure({ state: options.slash, host: { createSubpage, createDatabase, askAi: () => { options.askAi() } } }),
       MentionMenu.configure({ state: options.mentions }),
       Placeholder.configure({
         includeChildren: true,

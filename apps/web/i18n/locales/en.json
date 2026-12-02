@@ -53,7 +53,9 @@
     "collab_unavailable": "The sync server does not answer.",
     "method_not_allowed": "This method is not accepted here.",
     "oauth_invalid_client": "This connection request is not valid, or comes from a site that is not allowed.",
-    "too_many_connections": "You already have 20 connections in this team: remove one."
+    "too_many_connections": "You already have 20 connections in this team: remove one.",
+    "ai_failed": "AI could not answer. Try again.",
+    "ai_disabled": "AI is not set up on this server."
   },
   "auth": {
     "login": "Sign in",
@@ -164,7 +166,8 @@
       "emphasis": "Emphasis",
       "media": "Media",
       "structure": "Structure",
-      "pages": "Pages and mentions"
+      "pages": "Pages and mentions",
+      "ai": "AI"
     },
     "slash": {
       "label": "Insert a block"
@@ -337,6 +340,12 @@
         "hint": "Shows here a database already created",
         "shortcut": "view",
         "keywords": "database link"
+      },
+      "ai": {
+        "label": "Ask AI",
+        "hint": "Write, summarize, complete",
+        "shortcut": "ai",
+        "keywords": "ia artificial intelligence write generate claude"
       }
     },
     "block": {
@@ -807,5 +816,32 @@
     "confirmTitle": "Restore the version of {date}?",
     "confirmHelp": "The content and the title of the page will be replaced, in open tabs too. Database rows do not change.",
     "restored": "Version restored"
+  },
+  "ai": {
+    "panel": "AI assistant",
+    "ask": "Ask AI",
+    "writing": "AI is writing…",
+    "stop": "Stop",
+    "accept": "Accept",
+    "insertBelow": "Insert below",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "send": "Send",
+    "instructionWrite": "Ask AI to write… (for example: a meeting agenda)",
+    "instructionSelection": "What should AI do with the selection?",
+    "actionsTitle": "On the selection",
+    "language": "Translation language",
+    "defaultLanguage": "French",
+    "actions": {
+      "improve": "Improve writing",
+      "fix": "Fix spelling",
+      "shorten": "Make shorter",
+      "lengthen": "Make longer",
+      "simplify": "Simplify",
+      "summarize": "Summarize",
+      "translate": "Translate",
+      "continue": "Continue writing"
+    },
+    "preview": "Text suggested by AI"
   }
 }

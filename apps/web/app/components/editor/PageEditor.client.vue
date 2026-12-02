@@ -12,6 +12,7 @@ const emit = defineEmits<{ escapeTop: [] }>()
 const { t, locale } = useI18n()
 const route = useRoute()
 
+const aiEnabled = useAiEnabled()
 const slash = reactive<SlashMenuState>({
   open: false, items: [], index: 0, rect: null, choose: null,
   filter: (query) => {
@@ -19,8 +20,9 @@ const slash = reactive<SlashMenuState>({
       label: t(`editor.blocks.${id}.label`), hint: t(`editor.blocks.${id}.hint`), shortcut: t(`editor.blocks.${id}.shortcut`), keywords: t(`editor.blocks.${id}.keywords`),
     }))
     // The menu is drawn by group: keep keyboard order identical.
-    const groups = [...new Set(found.map(entry => entry.group))]
-    return groups.flatMap(group => found.filter(entry => entry.group === group))
+    const offered = aiEnabled.value ? found : found.filter(entry => entry.group !== 'ai')
+    const groups = [...new Set(offered.map(entry => entry.group))]
+    return groups.flatMap(group => offered.filter(entry => entry.group === group))
   },
 }) as SlashMenuState
 
@@ -46,7 +48,15 @@ const mentions = reactive<MentionMenuState>({
 }) as MentionMenuState
 
 const moving = ref<BlockRange[] | null>(null)
-const { editor, context, importPastedImages } = usePageEditor({ ...props, slash, mentions, onEscapeTop: () => emit('escapeTop'), onMoveBlocks: () => { moving.value = selectedBlocks(editor) } })
+const { editor, context, importPastedImages } = usePageEditor({
+  ...props, slash, mentions, onEscapeTop: () => emit('escapeTop'), onMoveBlocks: () => { moving.value = selectedBlocks(editor) },
+  askAi: () => {
+    if (!aiEnabled.value) return false
+    ai.openWrite()
+    return true
+  },
+})
+const ai = useAiWriter(editor, { team: props.team, pageId: props.pageId })
 provide(EDITOR_CONTEXT, context)
 
 const imported = useImportedPages()
@@ -91,11 +101,12 @@ defineExpose({
 </script>
 
 <template>
-  <div>
+  <div class="relative">
     <EditorContent :editor="editor" />
     <template v-if="editable">
       <EditorBlockHandle :editor="editor" @move="ranges => moving = ranges" />
-      <EditorFormatBar :editor="editor" />
+      <EditorFormatBar :editor="editor" :ai="aiEnabled" @ask-ai="ai.openSelection()" />
+      <EditorAiPanel :editor="editor" :ai="ai" :team="team" />
       <EditorSelectionBar :editor="editor" @move="ranges => moving = ranges" />
       <EditorMoveBlocksModal v-model="moving" :editor="editor" :page-id="pageId" />
       <EditorTableMenu :editor="editor" />

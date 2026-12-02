@@ -1,6 +1,6 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core'
 
-export type BlockGroup = 'text' | 'lists' | 'emphasis' | 'media' | 'structure' | 'pages'
+export type BlockGroup = 'text' | 'lists' | 'emphasis' | 'media' | 'structure' | 'pages' | 'ai'
 
 /**
  * Slash menu entry. Texts live in the i18n files under `editor.blocks.<id>`:
@@ -21,6 +21,8 @@ export interface BlockHost {
   createSubpage: (blockId: string) => void
   /** Creates a database on the current page and shows it in the block with this id. */
   createDatabase: (blockId: string) => void
+  /** Opens the AI panel where the cursor is. Absent when the AI is off. */
+  askAi?: () => void
 }
 
 const chain = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range)
@@ -103,6 +105,7 @@ export const BLOCK_ENTRIES: BlockEntry[] = [
   { id: 'databaseLink', group: 'pages', icon: 'table-2', color: 'pink', insert: (e, r) => insertBlock(e, r, { type: 'database' }) },
   { id: 'mention', group: 'pages', icon: 'at-sign', color: 'blue', insert: (e, r) => chain(e, r).insertContent('@').run() },
   { id: 'date', group: 'pages', icon: 'calendar', color: 'green', insert: (e, r) => chain(e, r).insertContent([dateMention(), { type: 'text', text: ' ' }]).run() },
+  { id: 'ai', group: 'ai', icon: 'sparkles', color: 'purple', insert: (e, r, host) => { chain(e, r).run(); host?.askAi?.() } },
 ]
 
 const normalize = (text: string) => text.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase()

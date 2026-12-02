@@ -174,3 +174,6 @@ body:has(.folio-doc.is-side-drop) .folio-dropcursor { display: none !important; 
 .folio-details > summary::before { content: ''; flex: none; align-self: center; border-left: 7px solid #3D404F; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform 120ms; }
 .folio-details[open] > summary::before { transform: rotate(90deg); }
 .folio-details > [data-type="detailsContent"] { padding-left: 22px; }
+
+/* Text the AI panel works on */
+.folio-doc .ai-target { background: var(--color-ai-50); border-radius: 2px; }

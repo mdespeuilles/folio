@@ -10,6 +10,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.112",
     "@folio/db": "workspace:*",
     "@folio/editor": "workspace:*",
     "@folio/storage": "workspace:*",
@@ -31,6 +32,7 @@
     "@tiptap/suggestion": "3.35.1",
     "@tiptap/vue-3": "3.35.1",
     "@tiptap/y-tiptap": "3.3.1",
+    "ai": "7.0.185",
     "nuxt": "4.7.0",
     "nuxt-auth-utils": "0.6.2",
     "tailwindcss": "4.3.5",

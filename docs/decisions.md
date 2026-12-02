@@ -197,3 +197,13 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - **pgvector** : l'image Postgres devient `pgvector/pgvector:pg17` (même Postgres, extension `vector` en plus, licence PostgreSQL). Les données sont conservées.
 - **À surveiller** : `@huggingface/transformers` dépend de `sharp`, dont les binaires libvips sont sous LGPL-3.0. Essayer de l'exclure ; sinon, le signaler avant de l'ajouter.
 
+### Bloc IA et actions sur la sélection (parties 1 à 3)
+
+- Le panneau IA n'est pas un nœud du document : il flotte sous la ligne visée. Rien n'entre dans le document Yjs avant « Accepter » ou « Insérer en dessous », donc les autres onglets, l'export et le MCP ne voient jamais un texte en attente.
+- La réponse arrive en Markdown et passe par le même convertisseur que l'import (`markdownToJson`, puis `importedContent` : schéma vérifié, ids neufs, liens sûrs).
+- Le navigateur envoie la page en Markdown comme contexte : c'est ce que la personne voit déjà. Le serveur ne lit rien d'autre ; la recherche dans l'équipe viendra avec l'assistant latéral.
+- Avant d'insérer, le navigateur demande au serveur de garder la page dans l'historique (`versions/checkpoint`, connexion collab marquée `ai`) : la version « Avant une modification » permet de revenir en arrière, en plus de Ctrl Z.
+- Effort `low` par défaut : ce sont des textes courts, la vitesse compte. `AI_EFFORT` le change.
+- Versions du SDK choisies publiées depuis plus d'un jour (`ai` 7.0.185, `@ai-sdk/anthropic` 4.0.112), pour respecter le délai minimal de pnpm sans exception.
+- L'entrée « Demander à l'IA » est en fin de menu « / » : « + » puis Entrée crée toujours un paragraphe. Espace sur une ligne vide de premier niveau ouvre l'IA, comme indiqué dans la maquette du menu du bloc.
+

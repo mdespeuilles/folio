@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { runMigrations } from '../../packages/db/src/migrate.ts'
 import { createStorage, storageConfigFromEnv } from '../../packages/storage/src/index.ts'
+import { FAKE_ANTHROPIC_KEY, startFakeAnthropic } from './fake-anthropic.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -33,6 +34,8 @@ export async function startStack(name: string, port: number): Promise<Stack> {
   await runMigrations(ownerUrl.href, appUrl.href, `${root}/packages/db/migrations`)
 
   const collabPort = port + 1
+  // Never the real model, whatever .env says.
+  const anthropic = await startFakeAnthropic(port + 5)
   const env = {
     ...process.env,
     DATABASE_URL: appUrl.href,
@@ -44,6 +47,7 @@ export async function startStack(name: string, port: number): Promise<Stack> {
     NUXT_SESSION_COOKIE_SECURE: 'false',
     NUXT_REGISTRATION_ENABLED: 'true',
     DISABLE_RATE_LIMIT: 'true',
+    ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY, ANTHROPIC_BASE_URL: anthropic.url, AI_MODEL: '', AI_EFFORT: '',
   }
   await createStorage(storageConfigFromEnv(env)).ensureBucket()
 
@@ -66,6 +70,6 @@ export async function startStack(name: string, port: number): Promise<Stack> {
     baseUrl, collabUrl: `ws://localhost:${collabPort}`, collabSecret: process.env.COLLAB_SECRET!, databaseUrl: appUrl.href,
     startCollab, stopCollab,
     restartCollab: async () => { await stopCollab(); await startCollab() },
-    stop: async () => { await Promise.all([kill(web), kill(collab)]) },
+    stop: async () => { await Promise.all([kill(web), kill(collab), anthropic.stop()]) },
   }
 }

@@ -32,6 +32,12 @@ L'adresse est `https://<votre domaine>/mcp`.
 
 Les connexions se retirent dans « Accès MCP ». Pour un autre programme en ligne que Claude, ajouter son domaine à `MCP_OAUTH_HOSTS`.
 
+## IA
+
+Mettre une clé API Anthropic dans `ANTHROPIC_API_KEY` (`.env` en local, `docker/.env` sur le NAS), puis relancer. Sans clé, l'IA n'apparaît pas. La clé reste sur le serveur. Le modèle (`AI_MODEL`, par défaut `claude-opus-5-5`) et l'effort (`AI_EFFORT`, par défaut `low`) se changent au même endroit.
+
+Dans une page : « / » puis « Demander à l'IA », Espace sur une ligne vide, ou « Demander à l'IA » dans la barre de mise en forme d'une sélection. Le texte n'entre dans la page qu'avec « Accepter » ou « Insérer en dessous ».
+
 ## NAS
 
 ```sh

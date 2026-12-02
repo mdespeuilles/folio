@@ -75,7 +75,7 @@ test('slash menu: filter, keyboard, escape, english', async ({ folio, page }) =>
   await folio.newPage()
   await folio.type('/')
   const menu = page.getByTestId('slash-menu')
-  await expect(menu.getByRole('option')).toHaveCount(28)
+  await expect(menu.getByRole('option')).toHaveCount(29)
   await folio.type('liste')
   await expect(menu.getByRole('option')).toHaveCount(3)
   await folio.press('ArrowDown')

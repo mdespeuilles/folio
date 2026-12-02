@@ -5,7 +5,8 @@ import { NodeSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 
-const props = defineProps<{ editor: Editor }>()
+const props = defineProps<{ editor: Editor, ai?: boolean }>()
+const emit = defineEmits<{ askAi: [] }>()
 const { t } = useI18n()
 const linkOpen = ref(false)
 const colorOpen = ref(false)
@@ -62,6 +63,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onShortcut))
 <template>
   <BubbleMenu :editor="editor" :should-show="shouldShow" :options="{ placement: 'top', offset: 8 }" class="z-40">
     <div role="toolbar" :aria-label="t('editor.format.label')" class="flex items-center gap-0.5 rounded-[10px] border border-default bg-default p-1 shadow-[0_10px_28px_rgba(20,20,40,0.14)]">
+      <template v-if="ai">
+        <button type="button" class="format-button gap-1.5 text-[13.5px] font-semibold text-ai-700" @mousedown.prevent @click="emit('askAi')">
+          <UIcon name="i-lucide-sparkles" class="size-3.5 text-ai-500" />{{ t('ai.ask') }}
+        </button>
+        <span aria-hidden="true" class="mx-1 h-[18px] w-px bg-accented" />
+      </template>
       <UDropdownMenu v-if="canTurnInto(editor, selectedBlocks(editor))" :items="turnItems" :modal="false">
         <button type="button" class="format-button gap-1 text-[13.5px]" :aria-label="t('editor.block.turnInto')" @mousedown.prevent>
           {{ t(`editor.blocks.${currentBlock}.label`) }}<UIcon name="i-lucide-chevron-down" class="size-3 text-muted" />
