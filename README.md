@@ -38,6 +38,12 @@ Mettre une clé API Anthropic dans `ANTHROPIC_API_KEY` (`.env` en local, `docker
 
 Dans une page : « / » puis « Demander à l'IA », Espace sur une ligne vide, ou « Demander à l'IA » dans la barre de mise en forme d'une sélection. Le texte n'entre dans la page qu'avec « Accepter » ou « Insérer en dessous ».
 
+### Recherche par le sens
+
+Ctrl K liste aussi, sous « Proches par le sens », les pages qui parlent du même sujet sans contenir les mots cherchés ; l'outil MCP `search_pages` les renvoie dans `similar`. Le calcul se fait sur le serveur, sans clé et sans service extérieur, avec le modèle `multilingual-e5-small` (inclus dans l'image Docker). Une page modifiée est prise en compte en moins d'une minute.
+
+Le modèle occupe environ 400 Mo de mémoire pendant qu'il sert, et se libère après 10 minutes sans usage. `SEMANTIC_SEARCH=off` le désactive. En local, `pnpm models:fetch` le télécharge dans `.cache/models` (à indiquer en chemin absolu dans `EMBEDDINGS_MODELS_DIR`) ; sinon il est téléchargé à la première utilisation.
+
 ## NAS
 
 ```sh

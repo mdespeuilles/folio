@@ -11,3 +11,6 @@ playwright-report
 .data
 .DS_Store
 docker/.version
+
+# Embedding model, fetched by scripts/fetch-embedding-model.ts
+.cache

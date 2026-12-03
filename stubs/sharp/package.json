@@ -1,0 +1,10 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-folio-stub",
+  "private": true,
+  "description": "Empty stand-in for sharp (its libvips binaries are LGPL-3.0). Folio only embeds text; transformers.js needs it to exist when it loads, and only calls it for images.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": "./index.js"
+}

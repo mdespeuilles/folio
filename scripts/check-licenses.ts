@@ -6,6 +6,7 @@ const EXCEPTIONS: Record<string, string> = {
   'lightningcss': 'MPL-2.0, Tailwind build tool, not shipped',
   'lightningcss-linux-x64-gnu': 'MPL-2.0, Tailwind build tool, not shipped',
   'lightningcss-linux-x64-musl': 'MPL-2.0, Tailwind build tool, not shipped',
+  'lightningcss-darwin-arm64': 'MPL-2.0, Tailwind build tool, not shipped (development on a Mac)',
   'caniuse-lite': 'CC-BY-4.0 data, build only (Nuxt)',
   'argparse': 'Python-2.0 (permissive), build only (@nuxtjs/i18n)',
   'tosource': 'zlib (permissive, LICENSE file), build only (@nuxtjs/i18n)',

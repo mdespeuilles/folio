@@ -259,6 +259,15 @@ test('search: Ctrl K, accents, snippet, keyboard, recent pages', async ({ folio,
   await folio.press('Control+k')
   await input.fill('introuvablexyz')
   await expect(dialog).toContainText('Aucune page trouvée')
+  // By meaning (word hashes on the test stack): no page has the three words, the procedure has two.
+  await expect(async () => {
+    await input.fill('')
+    await input.fill('sauvegarde restauration hebdomadaire')
+    await expect(dialog.getByText('Proches par le sens')).toBeVisible({ timeout: 1500 })
+  }).toPass({ timeout: 20_000 })
+  await expect(dialog.getByRole('option')).toHaveText([/Procédure de sauvegarde.*La restauration se teste une fois par mois\./])
+  await folio.press('Enter')
+  await expect(folio.title).toHaveValue('Procédure de sauvegarde')
 })
 
 test('import then export: Markdown comes back the same', async ({ folio, page }) => {

@@ -78,6 +78,13 @@
       "when": 1796202046698,
       "tag": "0010_page_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796274466632,
+      "tag": "0011_page_chunks",
+      "breakpoints": true
     }
   ]
 }

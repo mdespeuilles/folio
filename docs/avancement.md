@@ -32,17 +32,17 @@ Découpage validé le 02/12/2026, une vérification par Maxence entre les partie
 1. **Socle IA** : fait. `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_EFFORT` ; route `POST /api/t/:team/ai/complete` en streaming, isolée par équipe ; sans clé, l'IA est masquée.
 2. **Bloc IA** : fait. « / » puis « Demander à l'IA », ou Espace sur une ligne vide ; aperçu en direct ; Accepter, Insérer en dessous, Réessayer, Annuler ; version « avant » gardée dans l'historique.
 3. **Actions sur la sélection** : fait. « Demander à l'IA » dans la barre de mise en forme : améliorer, corriger, raccourcir, développer, simplifier, résumer, traduire, continuer, ou consigne libre.
-4. **Recherche sémantique** : à faire (pgvector, embeddings locaux, migration à présenter).
+4. **Recherche sémantique** : faite, **à vérifier par Maxence**. Migration `0011_page_chunks` (pgvector, passages des pages avec leur embedding, isolés par RLS) ; image `pgvector/pgvector:pg17-trixie` ; calcul en tâche de fond dans `web` ; « Proches par le sens » dans Ctrl K et `similar` dans `search_pages`.
 5. **Assistant latéral** : à faire (questions sur les pages de l'équipe, avec les sources).
 
-Tests : un faux serveur Anthropic (`tests/support/fake-anthropic.ts`) répond dans les piles de test ; elles n'appellent jamais la vraie API, même si `.env` contient une clé. Pas encore essayé avec la vraie clé.
+Tests : un faux serveur Anthropic (`tests/support/fake-anthropic.ts`) répond dans les piles de test ; elles n'appellent jamais la vraie API, même si `.env` contient une clé. De même, les piles de test calculent de faux embeddings (`SEMANTIC_SEARCH=fake` : mots hachés) ; un seul test unitaire charge le vrai modèle (`apps/web/test/embeddings.test.ts`, téléchargé une fois dans `.cache/models`). La vraie clé est en place sur le NAS (02/12/2026) ; pas encore essayé avec elle.
 
 ## À reprendre en premier
 
 Décidé le 02/12/2026 :
 1. **Historique des versions des pages** : fait et **validé** le 02/12/2026 sur le NAS (menu « ⋯ » de la page, « Historique des versions » ; écriture par le MCP puis restauration).
 2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle par défaut **Claude Opus 5.5** (`claude-opus-5-5`), changeable par `AI_MODEL` (validé le 02/12/2026).
-3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Validé le 02/12/2026 : modèle **multilingual-e5-small** (MIT, 384 dimensions) via `@huggingface/transformers` (Apache-2.0) et `onnxruntime-node` (MIT) ; image `pgvector/pgvector:pg17` (licence PostgreSQL). Point à surveiller : `sharp`, tiré par transformers, embarque libvips sous LGPL-3.0 — essayer de s'en passer, sinon le signaler à Maxence.
+3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Validé le 02/12/2026 : modèle **multilingual-e5-small** (MIT, 384 dimensions) via `@huggingface/transformers` (Apache-2.0) et `onnxruntime-node` (MIT) ; image `pgvector/pgvector:pg17-trixie` (licence PostgreSQL). `sharp` (libvips sous LGPL-3.0) est remplacé par un module vide : aucun binaire LGPL n'est installé. Partie 4 de l'étape 6, faite le 03/12/2026.
 
 Ensuite, l'étape 6 (IA intégrée).
 

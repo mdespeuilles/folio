@@ -39,7 +39,7 @@ Application web de type Notion, d'abord personnelle mais conçue pour plusieurs 
 | Éditeur | Tiptap 3, paquets `@tiptap/*` MIT uniquement, dont `@tiptap/extension-drag-handle-vue-3` et `UniqueID` |
 | Temps réel | Yjs + Hocuspocus (serveur séparé, même dépôt) |
 | Base de données | PostgreSQL 17 + Drizzle ORM (migrations versionnées) |
-| Recherche | Plein texte Postgres (`french` + `unaccent`). pgvector plus tard, pour l'IA |
+| Recherche | Plein texte Postgres (`french` + `unaccent`) ; par le sens avec pgvector et des embeddings locaux (`multilingual-e5-small` via `@huggingface/transformers`, `onnxruntime-node`) |
 | Médias | API S3 via `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `forcePathStyle: true` |
 | Stockage objet | RustFS (`rustfs/rustfs`). Port 9000 = API S3, port 9001 = console |
 | Auth | `nuxt-auth-utils` (session cookie). Plusieurs utilisateurs et plusieurs équipes ; un utilisateur peut appartenir à plusieurs équipes |
@@ -192,7 +192,7 @@ Services de `docker/compose.yml` :
 
 - **`web`** : Nuxt en mode node-server.
 - **`collab`** : Hocuspocus, WebSocket.
-- **`db`** : postgres:17.
+- **`db`** : `pgvector/pgvector:pg17-trixie` (PostgreSQL 17 avec pgvector).
 - **`s3`** : `rustfs/rustfs`.
   - Volume de données dédié.
   - Identifiants par variables d'environnement : ne jamais laisser les identifiants par défaut.

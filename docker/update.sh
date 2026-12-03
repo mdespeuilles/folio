@@ -66,6 +66,9 @@ main() {
   say "Construction (la version actuelle continue de tourner)"
   docker compose --env-file docker/.env -f "$src/docker/compose.yml" build < /dev/null \
     || die "construction impossible. La version actuelle tourne toujours."
+  # Images that are not built here (Postgres, RustFS) are fetched before anything is replaced.
+  docker compose --env-file docker/.env -f "$src/docker/compose.yml" pull --ignore-buildable --quiet < /dev/null \
+    || die "téléchargement des images impossible. La version actuelle tourne toujours."
 
   say "Remplacement du code et redémarrage"
   rm -f docker/.version

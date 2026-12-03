@@ -48,6 +48,8 @@ export async function startStack(name: string, port: number): Promise<Stack> {
     NUXT_REGISTRATION_ENABLED: 'true',
     DISABLE_RATE_LIMIT: 'true',
     ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY, ANTHROPIC_BASE_URL: anthropic.url, AI_MODEL: '', AI_EFFORT: '',
+    // Word hashes instead of the model: instant, and nothing to download.
+    SEMANTIC_SEARCH: 'fake', SEMANTIC_INDEX_INTERVAL_MS: '300',
   }
   await createStorage(storageConfigFromEnv(env)).ensureBucket()
 

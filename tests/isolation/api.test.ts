@@ -437,7 +437,11 @@ describe('search', () => {
   const create = async (title: string, text = '') => (await a.request('POST', a.api('/pages'), {
     title, content: { type: 'doc', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] },
   })).data.id as string
-  const search = async (q: string) => (await a.request('GET', a.api(`/search?q=${encodeURIComponent(q)}`))).data as { id: string, snippet: string }[]
+  type Hit = { kind: 'page' | 'row' | 'similar', id: string, snippet: string }
+  const results = async (client: ApiClient, q: string) => (await client.request('GET', client.api(`/search?q=${encodeURIComponent(q)}`))).data as Hit[]
+  /** By words: the pages found by meaning come after, see the next test. */
+  const search = async (q: string) => (await results(a, q)).filter(hit => hit.kind !== 'similar')
+  const similar = async (client: ApiClient, q: string) => (await results(client, q)).filter(hit => hit.kind === 'similar').map(hit => hit.id)
 
   it('ignores accents, finds prefixes, ranks titles first, leaves the trash out', async () => {
     const inText = await create('Autre chose', 'Les sauvegardes partent chaque nuit vers le NAS à Zanzibar.')
@@ -451,6 +455,24 @@ describe('search', () => {
     expect((await search('zanzibar'))[1]!.snippet).toContain('\u0001Zanzibar\u0002')
     expect(await search('sauvegardes introuvable')).toEqual([])
     await a.request('DELETE', a.api(`/trash/${gone}`))
+  })
+  it('finds pages by meaning, inside the team only, and not in the trash', async () => {
+    // The test stack embeds word hashes (SEMANTIC_SEARCH=fake): pages sharing words are close.
+    const text = 'Contrat chaudière, révision annuelle en octobre.'
+    const boiler = await create('Entretien', text)
+    const old = await create('Ancienne chaudière', 'Révision de la vieille chaudière.')
+    const ofB = (await b.request('POST', b.api('/pages'), { title: 'Entretien', content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } })).data.id as string
+    // No page has every word: full-text search finds nothing, semantic search finds them.
+    const query = 'révision chaudière printemps'
+    expect(await search(query)).toEqual([])
+    await expect.poll(async () => (await similar(a, query)).sort(), { timeout: 15_000 }).toEqual([boiler, old].sort())
+    expect((await results(a, query)).find(hit => hit.id === boiler)?.snippet).toBe(text)
+    await expect.poll(() => similar(b, query), { timeout: 15_000 }).toEqual([ofB])
+    await a.request('DELETE', a.api(`/pages/${old}`))
+    expect(await similar(a, query)).toEqual([boiler])
+    // Found by words: listed once, with the word results.
+    expect((await results(a, 'chaudière octobre')).map(hit => [hit.kind, hit.id])).toEqual([['page', boiler]])
+    await a.request('DELETE', a.api(`/trash/${old}`))
   })
   it('survives any input', async () => {
     for (const q of ['', ' ', '\'', '!!', 'a & | b:*', '%', '_', '\\', '<script>', '()', '\u0000', 'é'.repeat(500)]) {

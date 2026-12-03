@@ -25,26 +25,35 @@ export function registerPageTools(server: McpServer, ctx: McpContext) {
 
   server.registerTool('search_pages', {
     title: 'Search pages',
-    description: 'Finds pages of the team by words of their title or content (prefixes, accents ignored). Also returns matching database rows. Without a query: the most recently edited pages.',
+    description: 'Finds pages of the team by words of their title or content (prefixes, accents ignored), and also by meaning: `similar` lists pages whose content is close to the query without using its words, closest first, with the passage that matched (score from 0 to 1, 0.8 and above is related). Also returns matching database rows. Without a query: the most recently edited pages.',
     inputSchema: { query: z.string().max(200).default(''), limit: z.int().min(1).max(50).default(20) },
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, answer(async ({ query, limit }) => ctx.withTeam(async ({ pages, databases }) => {
-    const all = await pages.list()
-    const byId = new Map(all.map(page => [page.id, page]))
-    const path = (pageId: string | null): string[] => {
-      const out: string[] = []
-      for (let page = byId.get(pageId ?? ''); page && out.length < 50; page = byId.get(page.parentId ?? '')) out.unshift(page.title)
-      return out
-    }
-    const describe = (page: typeof all[number]) => ({ id: page.id, title: page.title, path: path(page.parentId), url: pageUrl(ctx, page.id), updated_at: page.updatedAt })
-    if (!query.trim()) return { pages: [...all].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, limit).map(describe), rows: [] }
-    const found = await pages.search(query)
-    const rows = await databases.search(query)
-    return {
-      pages: found.slice(0, limit).flatMap(hit => (byId.has(hit.id) ? [{ ...describe(byId.get(hit.id)!), excerpt: plain(hit.snippet) }] : [])),
-      rows: rows.slice(0, limit).map(row => ({ id: row.id, title: row.title, database_id: row.databaseId, database: row.databaseTitle, excerpt: plain(row.snippet), url: databaseUrl(ctx, row.databaseId) })),
-    }
-  })))
+  }, answer(async ({ query, limit }) => {
+    const embedder = useEmbedder()
+    // Computed before the transaction: the model can take a moment, a connection must not wait for it.
+    const embedding = embedder && query.trim().length >= 3 ? await embedder.query(query).catch(() => null) : null
+    return ctx.withTeam(async (scope) => {
+      const { pages, databases } = scope
+      const all = await pages.list()
+      const byId = new Map(all.map(page => [page.id, page]))
+      const path = (pageId: string | null): string[] => {
+        const out: string[] = []
+        for (let page = byId.get(pageId ?? ''); page && out.length < 50; page = byId.get(page.parentId ?? '')) out.unshift(page.title)
+        return out
+      }
+      const describe = (page: typeof all[number]) => ({ id: page.id, title: page.title, path: path(page.parentId), url: pageUrl(ctx, page.id), updated_at: page.updatedAt })
+      if (!query.trim()) return { pages: [...all].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, limit).map(describe), rows: [], similar: [] }
+      const found = await pages.search(query)
+      const rows = await databases.search(query)
+      const words = new Set(found.slice(0, limit).map(hit => hit.id))
+      const similar = embedding ? await similarPages(scope, embedding, embedder!.model, { limit, nearBest: false }) : []
+      return {
+        pages: found.slice(0, limit).flatMap(hit => (byId.has(hit.id) ? [{ ...describe(byId.get(hit.id)!), excerpt: plain(hit.snippet) }] : [])),
+        rows: rows.slice(0, limit).map(row => ({ id: row.id, title: row.title, database_id: row.databaseId, database: row.databaseTitle, excerpt: plain(row.snippet), url: databaseUrl(ctx, row.databaseId) })),
+        similar: similar.filter(hit => !words.has(hit.pageId) && byId.has(hit.pageId)).map(hit => ({ ...describe(byId.get(hit.pageId)!), passage: hit.content, score: Math.round(hit.score * 1000) / 1000 })),
+      }
+    })
+  }))
 
   server.registerTool('get_page', {
     title: 'Read a page',

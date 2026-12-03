@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import { accounts } from './accounts.ts'
 import { createPool, scoped } from './client.ts'
+import { chunksRepo } from './repos/chunks.ts'
 import { connectionsRepo, isOauthToken, type IssuedTokens } from './repos/connections.ts'
 import { databasesRepo } from './repos/databases.ts'
 import { favoritesRepo } from './repos/favorites.ts'
@@ -15,6 +16,7 @@ import { apiTokens, oauthTokens, shares, users } from './schema.ts'
 export { ConflictError, InvalidError, NotFoundError } from './errors.ts'
 export type { Membership, Team, User } from './accounts.ts'
 export { pkceChallenge, type ConnectionSummary, type IssuedTokens } from './repos/connections.ts'
+export type { Chunk, SimilarPage, StalePage } from './repos/chunks.ts'
 export type { DatabaseContent, DatabaseSummary, FileInfo, RowResult } from './repos/databases.ts'
 export type { FileRow } from './repos/files.ts'
 export type { MemberSummary } from './repos/members.ts'
@@ -43,7 +45,7 @@ export function createDatabase(url: string, options: { max?: number } = {}) {
   return {
     accounts: accounts(db),
     withTeam: <T>(teamId: string, fn: (team: TeamScope) => Promise<T>): Promise<T> =>
-      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId), connections: connectionsRepo(tx, teamId), versions: versionsRepo(tx, teamId) })),
+      scoped(db, { teamId }, tx => fn({ teamId, pages: pagesRepo(tx, teamId), files: filesRepo(tx, teamId), members: membersRepo(tx, teamId), favorites: favoritesRepo(tx, teamId), databases: databasesRepo(tx, teamId), shares: sharesRepo(tx, teamId), tokens: tokensRepo(tx, teamId), connections: connectionsRepo(tx, teamId), versions: versionsRepo(tx, teamId), chunks: chunksRepo(tx, teamId) })),
     /**
      * The share behind a public link: the only read without a team, limited by RLS to the link presented.
      * Null when unknown, disabled, revoked or expired: callers answer 404 to all four.
@@ -82,6 +84,11 @@ export function createDatabase(url: string, options: { max?: number } = {}) {
       const row = await oauthToken('refresh', token) ?? await oauthToken('access', token)
       if (row) await scoped(db, { teamId: row.teamId }, tx => connectionsRepo(tx, row.teamId).disconnect(row.grantId, clientId))
     },
+    /** Teams with pages whose passages are to (re)compute: the indexer then works in each team under RLS. */
+    async teamsWithStaleChunks(model: string): Promise<string[]> {
+      const { rows } = await db.execute<{ team_id: string }>(sql`select teams_with_stale_chunks as team_id from teams_with_stale_chunks(${model})`)
+      return rows.map(row => row.team_id)
+    },
     /** Refuses to run with a role that would silently disable row level security. */
     async assertRestrictedRole() {
       const { rows } = await db.execute<{ unsafe: boolean }>(sql`
@@ -110,5 +117,6 @@ export interface TeamScope {
   tokens: ReturnType<typeof tokensRepo>
   connections: ReturnType<typeof connectionsRepo>
   versions: ReturnType<typeof versionsRepo>
+  chunks: ReturnType<typeof chunksRepo>
 }
 export type Database = ReturnType<typeof createDatabase>

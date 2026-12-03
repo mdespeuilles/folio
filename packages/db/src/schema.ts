@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import type { Field, RowValues, View } from './model.ts'
 import {
   type AnyPgColumn, type PgTableExtraConfigValue, bigint, boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey,
-  text, timestamp, unique, uniqueIndex, uuid,
+  text, timestamp, unique, uniqueIndex, uuid, vector,
 } from 'drizzle-orm/pg-core'
 
 const bytea = customType<{ data: Uint8Array, driverData: Buffer }>({
@@ -249,4 +249,25 @@ export const pageVersions = pgTable('page_versions', {
   foreignKey({ name: 'page_versions_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
   check('page_versions_kind_check', sql`${t.kind} in ('auto', 'before', 'restored')`),
   index('page_versions_page_idx').on(t.teamId, t.pageId, t.createdAt),
+])
+
+/**
+ * Passages of the live text of pages, with their embedding, for semantic search.
+ * Derived and disposable: recomputed whenever the page, or the model, changes.
+ */
+export const pageChunks = pgTable('page_chunks', {
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').notNull(),
+  /** Order in the page: 0 holds the title and the beginning. */
+  position: integer('position').notNull(),
+  /** The passage, quoted as a source. */
+  content: text('content').notNull(),
+  /** md5 of the title and the text it was cut from (see migration 0011): a page whose hash differs is recomputed. */
+  sourceHash: text('source_hash').notNull(),
+  model: text('model').notNull(),
+  embedding: vector('embedding', { dimensions: 384 }).notNull(),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.teamId, t.pageId, t.position] }),
+  foreignKey({ name: 'page_chunks_page_fk', columns: [t.teamId, t.pageId], foreignColumns: [pages.teamId, pages.id] }).onDelete('cascade'),
 ])

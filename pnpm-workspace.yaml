@@ -4,4 +4,9 @@ packages:
 allowBuilds:
   argon2: true
   esbuild: true
+  # Its install script only fetches GPU libraries: the CPU build ships in the package.
+  onnxruntime-node: false
+  protobufjs: false
   vue-demi: true
+overrides:
+  sharp: file:./stubs/sharp

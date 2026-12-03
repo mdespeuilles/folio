@@ -207,3 +207,18 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - Versions du SDK choisies publiées depuis plus d'un jour (`ai` 7.0.185, `@ai-sdk/anthropic` 4.0.112), pour respecter le délai minimal de pnpm sans exception.
 - L'entrée « Demander à l'IA » est en fin de menu « / » : « + » puis Entrée crée toujours un paragraphe. Espace sur une ligne vide de premier niveau ouvre l'IA, comme indiqué dans la maquette du menu du bloc.
 
+### Recherche sémantique (partie 4, plan validé par Maxence le 03/12/2026)
+
+- **Image Postgres** : `pgvector/pgvector:pg17-trixie`, et non `pg17` (Debian bookworm, glibc 2.36) : `postgres:17` repose sur trixie (glibc 2.41) et la base trie le texte avec la locale glibc. Changer de glibc peut fausser les index sur du texte. Même Postgres 17.12, même volume.
+- **`sharp`** : remplacé par `stubs/sharp`, une fonction qui refuse de traiter une image (override pnpm `file:`). `@huggingface/transformers` l'importe au chargement et exige qu'il existe, mais ne l'appelle que pour des images. Aucun binaire libvips (LGPL-3.0) n'est installé ni livré.
+- **Table `page_chunks`** (migration 0011) : passages d'environ 1 000 caractères (lignes entières, titre de la page en tête de chaque passage calculé), leur embedding `vector(384)`, l'empreinte du titre et du texte d'où ils viennent (`page_source_hash`, md5) et le modèle. RLS comme les autres tables, supprimée avec la page. Donnée dérivée : se recalcule seule si on la vide.
+- **Recherche exacte**, sans index vectoriel : un index approché (HNSW) chercherait dans toutes les équipes avant le filtre RLS et pourrait perdre des résultats. Quelques millisecondes pour quelques milliers de passages ; à revoir au-delà de 100 000.
+- **Indexation** : une tâche de fond dans `web`, toutes les 30 secondes (`SEMANTIC_INDEX_INTERVAL_MS`). Les pages sont aussi écrites par le serveur collab : plutôt que d'écouter les changements, elle compare les empreintes en base.
+  - Hors requête, il faut savoir quelles équipes ont du travail : la fonction `teams_with_stale_chunks(model)` (SECURITY DEFINER) ne renvoie que des ids d'équipe. Le calcul se fait ensuite équipe par équipe, sous RLS. Ajoutée à la migration présentée, faute d'autre moyen de lister les équipes sous RLS.
+  - Une page vide garde un passage vide, jamais renvoyé, qui la marque comme faite.
+  - 100 pages par équipe et par passage au plus, pour ne pas en bloquer une autre.
+- **Modèle** : `Xenova/multilingual-e5-small` (export ONNX de `intfloat/multilingual-e5-small`, MIT), quantifié q8 (118 Mo ; mêmes classements que la version complète à l'essai), révision épinglée. Préfixes `passage:` et `query:` comme à l'entraînement. Deux fils de calcul, pour laisser respirer le NAS.
+  - Copié dans l'image Docker à la construction (`scripts/fetch-embedding-model.ts`) : rien n'est téléchargé sur le NAS. Seul l'ONNX Runtime de la plateforme de l'image est gardé (25 Mo au lieu de 156).
+  - Mémoire mesurée sous Linux : environ 400 Mo de plus pour `web` pendant que le modèle sert (l'estimation de 200 Mo était trop basse). Il est libéré après 10 minutes sans usage et se recharge en moins d'une seconde. `SEMANTIC_SEARCH=off` désactive tout.
+- **Seuils** : les similarités de e5 tiennent dans une bande étroite (environ 0,75 à 0,9). Ctrl K ne garde que les pages au-dessus de 0,8 et à moins de 0,03 de la meilleure, 5 au plus, absentes des résultats par mots. Le MCP renvoie les pages au-dessus de 0,8 avec leur score et le passage trouvé, et laisse le modèle juger.
+- **Hors partie 4** : les lignes des bases de données (recherche plein texte seulement), la pondération commune mots et sens. L'assistant latéral (partie 5) cherchera ses sources par `similarPages`.

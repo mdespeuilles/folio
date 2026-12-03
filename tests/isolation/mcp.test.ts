@@ -180,11 +180,13 @@ describe('isolation: a token of team A and the data of team B', () => {
     expect(Object.keys(attempts()).sort()).toEqual((await clientA.listTools()).tools.map(tool => tool.name).sort())
   })
   it('nothing is read, listed or changed', async () => {
+    // Team B's pages have their passages: semantic search had something to leak.
+    await expect.poll(() => database.teamsWithStaleChunks('fake'), { timeout: 15_000 }).not.toContain(b.team.id)
     for (const [name, args] of Object.entries(attempts())) {
       const result = await call(clientA, name, args)
       expect(result.text, name).not.toMatch(/secr[eè]te?|Contenu secret/)
       for (const id of [pageB, baseB, rowB, fileB, b.team.id]) expect(result.text.replaceAll(JSON.stringify(args), ''), name).not.toContain(id)
-      if (name === 'search_pages') expect(result.data).toEqual({ pages: [], rows: [] })
+      if (name === 'search_pages') expect(result.data).toEqual({ pages: [], rows: [], similar: [] })
       else if (name === 'list_databases') expect(result.data.databases.map((item: { id: string }) => item.id)).toEqual([baseA])
       else expect([result.error, result.text], name).toEqual([true, 'Not found.'])
     }
@@ -232,6 +234,9 @@ describe('pages', () => {
     expect((await ok('get_page', { page_id: id })).children).toEqual([{ id: child.id, title: 'Zébulon' }])
     expect((await ok('search_pages', { query: 'zebul' })).pages).toMatchObject([{ id: child.id, path: ['Guide'] }])
     expect((await ok('search_pages')).pages.length).toBeGreaterThan(1)
+    // By meaning (word hashes on the test stack): no page has both words, the guide shares one.
+    await expect.poll(async () => (await ok('search_pages', { query: 'astuce introuvable' })).similar.map((hit: { id: string }) => hit.id), { timeout: 15_000 }).toContain(id)
+    expect((await ok('search_pages', { query: 'astuce introuvable' })).similar.find((hit: { id: string }) => hit.id === id)).toMatchObject({ title: 'Guide', path: [], passage: expect.stringContaining('Astuce'), score: expect.any(Number) })
     const ids = [...page.markdown.matchAll(/<!-- id: ([0-9a-f-]{36}) -->/g)].map(match => match[1])
     await ok('update_page', { page_id: id, markdown: page.markdown.replace('Un **mot**.', 'Autre chose.'), title: 'Guide 2' })
     const after = await ok('get_page', { page_id: id })
