@@ -16,7 +16,7 @@ COPY scripts scripts
 # Then: only the ONNX Runtime of this image's platform (the package ships all of them, about 150 MB),
 # and the embedding model, so that the NAS never downloads it.
 RUN pnpm build \
- && pnpm exec esbuild packages/db/src/migrate.ts packages/storage/src/init.ts --bundle --platform=node --format=esm --target=node24 \
+ && pnpm exec esbuild packages/db/src/migrate.ts packages/storage/src/init.ts scripts/import-airtable.ts --bundle --platform=node --format=esm --target=node24 --external:argon2 \
       --outdir=/app/tools --entry-names=[name] --out-extension:.js=.mjs \
       --banner:js="import{createRequire}from'node:module';const require=createRequire(import.meta.url);" \
  && find apps/web/.output/server/node_modules/onnxruntime-node/bin/napi-v6 -mindepth 2 -maxdepth 2 -type d \

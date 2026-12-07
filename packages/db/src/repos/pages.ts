@@ -21,7 +21,7 @@ const summary = {
 export type PageSummary = Pick<typeof pages.$inferSelect, keyof typeof summary>
 
 export interface PageContent { ydoc: Uint8Array, contentJson: Record<string, unknown>, contentText: string }
-export interface NewPage extends PageContent { parentId?: string | null, title?: string, icon?: string, color?: string, createdBy: string }
+export interface NewPage extends PageContent { id?: string, parentId?: string | null, title?: string, icon?: string, color?: string, createdBy: string }
 
 /** `snippet` marks the matches between U+0001 and U+0002, so that the client never has to trust HTML. */
 export interface SearchResult { id: string, snippet: string }
@@ -98,8 +98,10 @@ export function pagesRepo(tx: Tx, teamId: string) {
       if (parentId) await getLive(parentId)
       const [row] = await tx.insert(pages).values({
         ...input, parentId, teamId, position: await nextPosition(parentId),
-      }).returning(summary)
-      return row!
+      }).onConflictDoNothing({ target: pages.id }).returning(summary)
+      if (row) return row
+      if (!input.id) throw new NotFoundError()
+      return getLive(input.id)
     },
 
     async update(id: string, patch: { title?: string, icon?: string, color?: string, fullWidth?: boolean, coverPosition?: number }): Promise<PageSummary> {

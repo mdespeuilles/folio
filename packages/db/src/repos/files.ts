@@ -7,6 +7,11 @@ export type FileRow = typeof files.$inferSelect
 
 export function filesRepo(tx: Tx, teamId: string) {
   const own = (id: string) => and(eq(files.teamId, teamId), eq(files.id, id))
+  const get = async (id: string): Promise<FileRow> => {
+    const [row] = await tx.select().from(files).where(own(id))
+    if (!row) throw new NotFoundError()
+    return row
+  }
   /** A row of a database whose page is live shows it. */
   const shownByLiveDatabase = async (id: string) => {
     const [found] = await tx.select({ id: databaseRows.id }).from(databaseRows)
@@ -16,15 +21,12 @@ export function filesRepo(tx: Tx, teamId: string) {
     return !!found
   }
   return {
-    async create(input: Pick<FileRow, 'id' | 'pageId' | 's3Key' | 'filename' | 'mime' | 'size'>): Promise<FileRow> {
-      const [row] = await tx.insert(files).values({ ...input, teamId }).returning()
-      return row!
+    async create(input: Pick<FileRow, 'id' | 'pageId' | 's3Key' | 'filename' | 'mime' | 'size'>, resume = false): Promise<FileRow> {
+      const insert = tx.insert(files).values({ ...input, teamId })
+      const [row] = await (resume ? insert.onConflictDoNothing({ target: files.id }) : insert).returning()
+      return row ?? get(input.id)
     },
-    async get(id: string): Promise<FileRow> {
-      const [row] = await tx.select().from(files).where(own(id))
-      if (!row) throw new NotFoundError()
-      return row
-    },
+    get,
     async getUploaded(id: string): Promise<FileRow> {
       const [row] = await tx.select().from(files).where(and(own(id), isNotNull(files.uploadedAt)))
       if (!row) throw new NotFoundError()

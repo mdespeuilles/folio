@@ -222,3 +222,9 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
   - Mémoire mesurée sous Linux : environ 400 Mo de plus pour `web` pendant que le modèle sert (l'estimation de 200 Mo était trop basse). Il est libéré après 10 minutes sans usage et se recharge en moins d'une seconde. `SEMANTIC_SEARCH=off` désactive tout.
 - **Seuils** : les similarités de e5 tiennent dans une bande étroite (environ 0,75 à 0,9). Ctrl K ne garde que les pages au-dessus de 0,8 et à moins de 0,03 de la meilleure, 5 au plus, absentes des résultats par mots. Le MCP renvoie les pages au-dessus de 0,8 avec leur score et le passage trouvé, et laisse le modèle juger.
 - **Hors partie 4** : les lignes des bases de données (recherche plein texte seulement), la pondération commune mots et sens. L'assistant latéral (partie 5) cherchera ses sources par `similarPages`.
+
+## Import Airtable
+
+- Le script lit l’API Airtable et écrit avec les dépôts PostgreSQL et le client S3 de Folio. Le jeton Folio fixe l’équipe cible. L’import à blanc se limite à Airtable et lit le schéma et les enregistrements.
+- Les identifiants de destination sont dérivés de l’équipe et des identifiants Airtable. La reprise réutilise les pages, les tables et les fichiers existants. L’écriture des lignes et de leurs relations forme une transaction unique qui ajoute les lignes manquantes.
+- Les champs de relation et les lookups directs sont conservés quand le modèle Folio les représente. Les autres calculs sont importés comme valeurs figées. Les vues sont inventoriées dans le rapport et chaque table reçoit une vue Tableau Folio.

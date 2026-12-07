@@ -16,6 +16,7 @@
     "db:migrate": "node --env-file=.env packages/db/src/migrate.ts",
     "storage:init": "node --env-file=.env packages/storage/src/init.ts",
     "models:fetch": "node scripts/fetch-embedding-model.ts .cache/models",
+    "import:airtable": "node --env-file-if-exists=.env scripts/import-airtable.ts",
     "lint": "eslint . && node scripts/check-i18n.ts",
     "licenses": "node scripts/check-licenses.ts",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",

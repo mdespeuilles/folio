@@ -32,6 +32,34 @@ L'adresse est `https://<votre domaine>/mcp`.
 
 Les connexions se retirent dans « Accès MCP ». Pour un autre programme en ligne que Claude, ajouter son domaine à `MCP_OAUTH_HOSTS`.
 
+## Import Airtable
+
+Créez un jeton Airtable qui a les droits `data.records:read` et `schema.bases:read` sur la base, puis définissez `AIRTABLE_TOKEN` dans l’environnement. L’import à blanc est le mode par défaut.
+
+```sh
+pnpm import:airtable --base "Gestion OpenAccess"
+```
+
+Le rapport indique le nombre de lignes, de fichiers, leur volume total et les conversions par champ. Le mode à blanc lit les données et le schéma Airtable. Il ne télécharge aucun fichier et n’écrit pas dans Folio.
+
+Pour lancer l’import, définissez aussi `FOLIO_TOKEN` avec un jeton d’écriture créé dans **Accès MCP** de l’équipe cible. Utilisez la configuration PostgreSQL et S3 habituelle de Folio.
+
+```sh
+pnpm import:airtable --base "Gestion OpenAccess" --apply
+```
+
+Sur le NAS, utilisez le service ponctuel depuis le dépôt déployé. Les deux variables de jeton doivent être exportées dans le shell.
+
+```sh
+docker compose --env-file docker/.env -f docker/compose.yml --profile import run \
+  --rm --build -e AIRTABLE_TOKEN -e FOLIO_TOKEN import-airtable \
+  --base "Gestion OpenAccess" --apply
+```
+
+L’import crée une page par base avec une sous-page par table. `--parent <UUID>` permet de choisir la page parente au premier import. Les relations entre tables, les lookups compatibles et les pièces jointes sont transférés. Les formules, agrégations et lookups incompatibles sont conservés comme valeurs figées. Chaque table reçoit une vue Tableau standard. Le rapport inventorie les vues Airtable, tandis que leurs filtres, les interfaces et les automatisations restent dans Airtable.
+
+Relancez la même commande après une interruption. Le script réutilise les fichiers déjà confirmés et ajoute les lignes manquantes. Les modifications faites sur les lignes existantes sont conservées.
+
 ## IA
 
 Mettre une clé API Anthropic dans `ANTHROPIC_API_KEY` (`.env` en local, `docker/.env` sur le NAS), puis relancer. Sans clé, l'IA n'apparaît pas. La clé reste sur le serveur. Le modèle (`AI_MODEL`, par défaut `claude-opus-5-5`) et l'effort (`AI_EFFORT`, par défaut `low`) se changent au même endroit.

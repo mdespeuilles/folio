@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream'
+import { finished } from 'node:stream/promises'
 import {
   CreateBucketCommand, DeleteObjectsCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, PutObjectCommand, S3Client,
 } from '@aws-sdk/client-s3'
@@ -72,6 +74,25 @@ export function createStorage(config: StorageConfig) {
     async put(teamId: string, key: string, body: Uint8Array, mime: string) {
       assertTeamKey(teamId, key)
       await internal.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: mime, ContentLength: body.length }))
+    },
+    async putStream(teamId: string, key: string, body: Readable, mime: string, size: number) {
+      assertTeamKey(teamId, key)
+      const failed = new AbortController()
+      const abort = () => failed.abort()
+      // The HTTP client otherwise keeps waiting when the stream stops before Content-Length.
+      body.once('error', abort)
+      const completion = finished(body, { cleanup: true })
+      try {
+        const upload = internal.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: mime, ContentLength: size }), {
+          abortSignal: AbortSignal.any([failed.signal, AbortSignal.timeout(300_000)]),
+        })
+        await Promise.all([upload, completion])
+      }
+      finally {
+        body.destroy()
+        await completion.catch(() => undefined)
+        body.off('error', abort)
+      }
     },
     async read(teamId: string, key: string): Promise<Buffer> {
       assertTeamKey(teamId, key)

@@ -56,6 +56,15 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  import-airtable:
+    profiles: [import]
+    build: { context: .., dockerfile: docker/Dockerfile, target: tools }
+    entrypoint: ["node", "import-airtable.mjs"]
+    command: ["--help"]
+    environment:
+      <<: *s3
+      DATABASE_URL: *database-url
+
   web:
     build: { context: .., dockerfile: docker/Dockerfile, target: web }
     restart: unless-stopped

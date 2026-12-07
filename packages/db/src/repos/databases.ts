@@ -424,6 +424,28 @@ export function databasesRepo(tx: Tx, teamId: string) {
       return row
     },
 
+    /** Append missing rows in the given order; return only ids inserted by this call. */
+    async insertRows(id: string, input: { id: string, values: Record<string, unknown> }[]): Promise<string[]> {
+      if (!input.length) return []
+      const { fields } = await writable(id, 'update')
+      const existing = await tx.select({ id: databaseRows.id }).from(databaseRows).where(rowsOf(id))
+      const seen = new Set(existing.map(row => row.id))
+      const prepared = []
+      let position = await last(id)
+      for (const row of input) {
+        if (seen.has(row.id)) continue
+        if (seen.size >= LIMITS.rows) throw new ConflictError('too_many_rows')
+        seen.add(row.id)
+        const { values } = await checkedValues(fields, row.values)
+        prepared.push({ id: row.id, teamId, databaseId: id, position: position++, values, searchText: rowSearchText(fields, values) })
+      }
+      if (!prepared.length) return []
+      // Another database or team claiming one of these ids causes the whole import transaction to fail.
+      const inserted = await tx.insert(databaseRows).values(prepared).returning({ id: databaseRows.id })
+      await touch(id)
+      return inserted.map(row => row.id)
+    },
+
     async moveRow(id: string, rowId: string, afterId: string | null): Promise<void> {
       await writable(id, 'update')
       const [row] = await tx.select({ id: databaseRows.id }).from(databaseRows).where(ownRow(id, rowId))
