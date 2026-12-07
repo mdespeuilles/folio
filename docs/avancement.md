@@ -1,6 +1,6 @@
 # Point d'avancement
 
-Dernière mise à jour : 02/12/2026 (étape 6 commencée). Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
+Dernière mise à jour : 07/12/2026 (étape 6 validée). Les règles et la feuille de route sont dans [CLAUDE.md](../CLAUDE.md), les choix dans [decisions.md](decisions.md).
 
 ## Où en est-on
 
@@ -11,11 +11,11 @@ Dernière mise à jour : 02/12/2026 (étape 6 commencée). Les règles et la feu
 | 3. Bases de données | Validée |
 | 4. Pages publiques | Validée |
 | 5. MCP | Validée (02/12/2026) |
-| 6. IA intégrée | **En cours** : parties 1 à 3 faites, à relire par Maxence |
+| 6. IA intégrée | Validée (07/12/2026) |
 | 7. Équipes ouvertes | Pas commencée |
 | 8. Desktop | Pas commencée |
 
-Dernière migration : `0010_page_versions`. Dernière vérification complète, le 02/12/2026 avec les champs Fichiers, Images et texte sur plusieurs lignes : lint, types, 299 tests Vitest, 70 parcours Playwright (sur macOS).
+Dernière migration : `0011_page_chunks`. Dernière vérification complète, le 07/12/2026 avec l'assistant latéral et l'import Airtable : lint, types, 358 tests Vitest, 77 parcours Playwright (sur macOS).
 
 ## Étape 5 : validation
 
@@ -33,7 +33,7 @@ Découpage validé le 02/12/2026, une vérification par Maxence entre les partie
 2. **Bloc IA** : fait. « / » puis « Demander à l'IA », ou Espace sur une ligne vide ; aperçu en direct ; Accepter, Insérer en dessous, Réessayer, Annuler ; version « avant » gardée dans l'historique.
 3. **Actions sur la sélection** : fait. « Demander à l'IA » dans la barre de mise en forme : améliorer, corriger, raccourcir, développer, simplifier, résumer, traduire, continuer, ou consigne libre.
 4. **Recherche sémantique** : faite et **validée** le 03/12/2026 sur le NAS. Migration `0011_page_chunks` (pgvector, passages des pages avec leur embedding, isolés par RLS) ; image `pgvector/pgvector:pg17-trixie` ; calcul en tâche de fond dans `web` ; « Proches par le sens » dans Ctrl K et `similar` dans `search_pages`.
-5. **Assistant latéral** : fait, **à vérifier par Maxence**. Bouton « Assistant » de la barre latérale ou Ctrl J ; questions sur les pages de l'équipe, réponses en streaming qui citent leurs sources (liens vers les pages) ; la page ouverte est lue en premier (désactivable). Conversation gardée dans l'onglet, rien en base. Pas de migration ni de dépendance.
+5. **Assistant latéral** : fait et **validé** le 07/12/2026. Bouton « Assistant » de la barre latérale ou Ctrl J ; questions sur les pages de l'équipe, réponses en streaming qui citent leurs sources (liens vers les pages) ; la page ouverte est lue en premier (désactivable). Conversation gardée dans l'onglet, rien en base. Pas de migration ni de dépendance.
 
 Tests : un faux serveur Anthropic (`tests/support/fake-anthropic.ts`) répond dans les piles de test ; elles n'appellent jamais la vraie API, même si `.env` contient une clé. De même, les piles de test calculent de faux embeddings (`SEMANTIC_SEARCH=fake` : mots hachés) ; un seul test unitaire charge le vrai modèle (`apps/web/test/embeddings.test.ts`, téléchargé une fois dans `.cache/models`). La vraie clé est en place sur le NAS (02/12/2026) ; pas encore essayé avec elle.
 
@@ -44,7 +44,7 @@ Décidé le 02/12/2026 :
 2. **IA** : clé API Anthropic dans `.env` et `docker/.env` ; modèle par défaut **Claude Opus 5.5** (`claude-opus-5-5`), changeable par `AI_MODEL` (validé le 02/12/2026).
 3. **Recherche sémantique** : embeddings calculés **sur le NAS** par un petit modèle local (aucun service externe), rangés avec pgvector (image Postgres à changer, données conservées). Validé le 02/12/2026 : modèle **multilingual-e5-small** (MIT, 384 dimensions) via `@huggingface/transformers` (Apache-2.0) et `onnxruntime-node` (MIT) ; image `pgvector/pgvector:pg17-trixie` (licence PostgreSQL). `sharp` (libvips sous LGPL-3.0) est remplacé par un module vide : aucun binaire LGPL n'est installé. Partie 4 de l'étape 6, faite le 03/12/2026.
 
-Ensuite, l'étape 6 (IA intégrée).
+Étape 6 validée le 07/12/2026. Ensuite, l'étape 7 (équipes ouvertes).
 
 ## Questions ouvertes
 
