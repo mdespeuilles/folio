@@ -99,6 +99,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'files/[id]/index.get.ts': { method: 'GET', path: () => `/files/${file}` },
   'ai/index.get.ts': { method: 'GET', path: () => '/ai' },
   'ai/complete.post.ts': { method: 'POST', path: () => '/ai/complete', body: () => ({ action: 'write', instruction: 'Secret de B' }) },
+  'ai/ask.post.ts': { method: 'POST', path: () => '/ai/ask', body: () => ({ messages: [{ role: 'user', content: 'Secret de B' }], pageId: page }) },
 }
 const listRoutes = ['pages/index.get.ts', 'trash/index.get.ts', 'activate.post.ts', 'members/index.get.ts', 'favorites/index.get.ts', 'databases/index.get.ts', 'tokens/index.get.ts', 'tokens/index.post.ts', 'connections/index.get.ts', 'search.get.ts', 'unfurl.post.ts', 'ai/index.get.ts', 'ai/complete.post.ts']
 

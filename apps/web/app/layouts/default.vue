@@ -4,6 +4,7 @@ const route = useRoute()
 const { slug, refresh } = usePages()
 const { load: loadFavorites } = useFavorites()
 const open = ref(false)
+const aiEnabled = useAiEnabled()
 
 await callOnce(`pages:${slug.value}`, () => Promise.all([refresh(), loadFavorites()]), { mode: 'navigation' })
 watch(slug, async (next, previous) => {
@@ -30,5 +31,6 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
       <UButton class="fixed left-2 top-2 z-[25] md:hidden" icon="i-lucide-menu" color="neutral" variant="outline" :aria-label="t('nav.openMenu')" @click="open = true" />
       <slot />
     </main>
+    <AssistantPanel v-if="aiEnabled" />
   </div>
 </template>

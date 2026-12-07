@@ -65,11 +65,16 @@ export function aiPrompt(request: AiRequest): string {
   return parts.join('\n\n')
 }
 
+/** Text for the editor, streamed: see `streamModel`. */
+export const streamAi = (event: H3Event, request: AiRequest) => streamModel(event, { system: SYSTEM, messages: [{ role: 'user', content: aiPrompt(request) }] })
+
+export interface ModelMessage { role: 'user' | 'assistant', content: string }
+
 /**
  * Streams the answer as plain text. Errors before the first word become HTTP errors;
  * the request to the model stops when the person closes the panel.
  */
-export async function streamAi(event: H3Event, request: AiRequest): Promise<ReadableStream<Uint8Array>> {
+export async function streamModel(event: H3Event, input: { system: string, messages: ModelMessage[] }): Promise<ReadableStream<Uint8Array>> {
   const config = aiConfig()
   if (!config) throw apiError(503, 'ai_disabled')
   const abort = new AbortController()
@@ -77,8 +82,8 @@ export async function streamAi(event: H3Event, request: AiRequest): Promise<Read
   const anthropic = createAnthropic({ apiKey: config.apiKey, ...(config.baseURL && { baseURL: config.baseURL }) })
   const result = streamText({
     model: anthropic(config.model),
-    system: SYSTEM,
-    prompt: aiPrompt(request),
+    system: input.system,
+    messages: input.messages,
     maxOutputTokens: 8000,
     maxRetries: 1,
     abortSignal: abort.signal,

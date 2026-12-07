@@ -91,3 +91,74 @@ describe('built-in AI', () => {
     expect((await b.request('POST', a.api(`/pages/${page}/versions/checkpoint`))).status).toBe(404)
   })
 })
+
+describe('assistant', () => {
+  const ask = (client: ApiClient, body: object, team = client) => client.request('POST', team.api('/ai/ask'), body)
+  const question = (content: string, extra: object = {}) => ({ messages: [{ role: 'user', content }], ...extra })
+  /** The first line lists the sources, the answer follows. */
+  const parse = (data: string) => {
+    const end = data.indexOf('\n')
+    return { sources: JSON.parse(data.slice(0, end)).sources as { n: number, id: string, title: string }[], answer: data.slice(end + 1) }
+  }
+  const page = async (client: ApiClient, title: string, text: string) => (await client.request('POST', client.api('/pages'), {
+    title, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+  })).data.id as string
+
+  it('answers from the pages of the team, cites them, and never those of another team', async () => {
+    const mine = await page(a, 'Chaudière', 'Contrat chaudière : révision annuelle en octobre.')
+    const theirs = await page(b, 'Chaudière de Bob', 'Contrat chaudière : révision secrète en mars, code 4417.')
+    // By meaning (word hashes on the test stack), once both pages have their passages.
+    let result = { sources: [] as { n: number, id: string, title: string }[], answer: '' }
+    await expect.poll(async () => {
+      result = parse((await ask(a, question('révision chaudière printemps ECHO_PROMPT'))).data)
+      return result.sources.map(source => source.id)
+    }, { timeout: 15_000 }).toContain(mine)
+    expect(result.sources[0]).toEqual({ n: 1, id: mine, title: 'Chaudière' })
+    expect(result.answer).toContain('<source n="1" title="Chaudière">\nContrat chaudière : révision annuelle en octobre.\n</source>')
+    expect(result.answer).toContain('<question>\nrévision chaudière printemps ECHO_PROMPT\n</question>')
+    expect(JSON.stringify(result)).not.toContain(theirs)
+    expect(result.answer).not.toMatch(/4417|mars|Bob/)
+    const plain = parse((await ask(a, question('révision chaudière printemps'))).data)
+    expect(plain.answer).toBe('D\'après la page **trouvée** [1].')
+    // Bob finds his own page, and only his.
+    await expect.poll(async () => parse((await ask(b, question('révision chaudière printemps'))).data).sources.map(source => source.id), { timeout: 15_000 }).toEqual([theirs])
+  })
+
+  it('reads the open page first, and says so when nothing matches', async () => {
+    const open = await page(a, 'Réunion', 'Ordre du jour : budget.')
+    const { sources, answer } = parse((await ask(a, question('Quel ordre du jour ? ECHO_PROMPT', { pageId: open }))).data)
+    expect(sources[0]).toEqual({ n: 1, id: open, title: 'Réunion' })
+    expect(answer).toContain('<source n="1" title="Réunion" current="true">\nOrdre du jour : budget.')
+    expect(parse((await ask(a, question('zzqx wwqy'))).data)).toEqual({ sources: [], answer: 'Je n\'ai rien trouvé dans les pages.' })
+  })
+
+  it('sends the earlier turns, then the question with its sources', async () => {
+    const { answer } = parse((await ask(a, { messages: [
+      { role: 'user', content: 'Première question' }, { role: 'assistant', content: 'Première réponse' }, { role: 'user', content: 'Et ensuite ? ECHO_PROMPT' },
+    ] })).data)
+    expect(answer.indexOf('Première question')).toBeLessThan(answer.indexOf('Première réponse'))
+    expect(answer.indexOf('Première réponse')).toBeLessThan(answer.indexOf('<sources>'))
+  })
+
+  it('the open page of another team, or a trashed one, is the same 404', async () => {
+    const theirs = await page(b, 'Privée', 'Rien à voir.')
+    const gone = await page(a, 'Jetée', 'Corbeille.')
+    await a.request('DELETE', a.api(`/pages/${gone}`))
+    for (const pageId of [theirs, gone, crypto.randomUUID()]) expect((await ask(a, question('x', { pageId }))).status).toBe(404)
+    expect((await ask(a, question('x'), b)).status).toBe(404)
+    expect((await new ApiClient(baseUrl).request('POST', a.api('/ai/ask'), question('x'))).status).toBe(401)
+  })
+
+  it('refuses incomplete conversations, and reports a refused request', async () => {
+    for (const body of [
+      {}, { messages: [] }, question('  '), question('x'.repeat(8001)), { messages: [{ role: 'assistant', content: 'x' }] },
+      { messages: [{ role: 'system', content: 'x' }] }, question('x', { pageId: 'nope' }), { messages: Array.from({ length: 21 }, () => ({ role: 'user', content: 'x' })) },
+    ]) {
+      const { status, data } = await ask(a, body)
+      expect([status, data.data.code], JSON.stringify(body).slice(0, 80)).toEqual([422, 'invalid_input'])
+    }
+    const { status, data } = await ask(a, question('FAIL_EARLY'))
+    expect([status, data.data.code]).toEqual([502, 'ai_failed'])
+  })
+})
+

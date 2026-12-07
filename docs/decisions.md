@@ -223,6 +223,19 @@ Une entrée par décision prise en cours de route : le choix, la raison, la cons
 - **Seuils** : les similarités de e5 tiennent dans une bande étroite (environ 0,75 à 0,9). Ctrl K ne garde que les pages au-dessus de 0,8 et à moins de 0,03 de la meilleure, 5 au plus, absentes des résultats par mots. Le MCP renvoie les pages au-dessus de 0,8 avec leur score et le passage trouvé, et laisse le modèle juger.
 - **Hors partie 4** : les lignes des bases de données (recherche plein texte seulement), la pondération commune mots et sens. L'assistant latéral (partie 5) cherchera ses sources par `similarPages`.
 
+### Assistant latéral (partie 5)
+
+- **Recherche puis réponse**, sans appels d'outils : à chaque question, le serveur rassemble les sources, puis les donne au modèle avec la conversation. Une seule requête au modèle, rapide et prévisible ; le modèle ne lit que ce que le serveur a choisi dans l'équipe. Une recherche en plusieurs tours (le modèle demande lui-même d'autres pages) pourra venir si les réponses manquent de sources.
+- **Sources**, numérotées, toutes de l'équipe et hors corbeille :
+  1. la page ouverte, si la personne la garde (12 000 caractères au plus), lue en base par le serveur ; le navigateur n'envoie que son id ;
+  2. jusqu'à 6 pages proches par le sens, par leurs 3 passages les plus proches, remis dans l'ordre de la page (seuil 0,8) ;
+  3. jusqu'à 3 pages qui contiennent les mots de la question, par leur début (3 000 caractères).
+  Une question de suite (« et en 2025 ? ») est cherchée avec la question précédente.
+- **Citations** : le modèle cite [1], [2]. La réponse arrive après une première ligne JSON qui liste les sources ; le navigateur fait de chaque [n] une mention de la page citée et liste les sources citées sous la réponse. Le Markdown de la réponse passe par le même filtre que les pages publiques.
+- **Conversation** gardée dans l'onglet, une par équipe, perdue au rechargement : rien en base, donc pas de migration. Les 12 derniers échanges partent avec chaque question. À revoir si l'on veut retrouver ses conversations.
+- Le modèle et l'effort sont ceux de l'IA intégrée (`AI_MODEL`, `AI_EFFORT`). Mêmes limites de débit que le bloc IA.
+- Panneau à droite, à côté de la page (plein écran sur mobile), ouvert par la barre latérale ou Ctrl J (Cmd J sur Mac).
+
 ## Import Airtable
 
 - Le script lit l’API Airtable et écrit avec les dépôts PostgreSQL et le client S3 de Folio. Le jeton Folio fixe l’équipe cible. L’import à blanc se limite à Airtable et lit le schéma et les enregistrements.

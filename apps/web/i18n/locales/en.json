@@ -845,6 +845,20 @@
     "confirmHelp": "The content and the title of the page will be replaced, in open tabs too. Database rows do not change.",
     "restored": "Version restored"
   },
+  "assistant": {
+    "title": "Assistant",
+    "open": "Assistant",
+    "shortcut": "Ctrl J",
+    "conversation": "Conversation with the assistant",
+    "empty": "Ask a question: the assistant searches the pages of the team and cites its sources.",
+    "placeholder": "Ask a question about the pages of the team…",
+    "withPage": "Take the open page into account: {title}",
+    "searching": "Searching the pages…",
+    "sources": "Sources",
+    "clear": "New conversation",
+    "close": "Close the assistant",
+    "stopped": "Answer stopped."
+  },
   "ai": {
     "panel": "AI assistant",
     "ask": "Ask AI",

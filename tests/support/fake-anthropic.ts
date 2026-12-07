@@ -11,7 +11,7 @@ const promptOf = (body: MessagesBody) => (body.messages ?? []).flatMap(message =
  * Stands in for the Anthropic Messages API in the test stacks, so tests never reach the real one.
  * The answer depends on the prompt: ECHO_PROMPT sends it back, FAIL_EARLY fails before any word,
  * FAIL_LATE cuts the connection after the first words, SLOW_ANSWER takes its time.
- * The spelling fix answers one sentence; otherwise a short Markdown answer that quotes the instruction.
+ * The spelling fix answers one sentence, the assistant cites its first source; otherwise a short Markdown answer that quotes the instruction.
  */
 export async function startFakeAnthropic(port: number): Promise<{ url: string, stop: () => Promise<void> }> {
   const server: Server = createServer((request, response) => {
@@ -33,7 +33,9 @@ export async function startFakeAnthropic(port: number): Promise<{ url: string, s
         ? prompt
         : prompt.startsWith('Task: Correct the spelling')
           ? 'Phrase corrigée.'
-          : `## Proposition de l'IA\n\nTexte écrit pour : **${instruction || 'la sélection'}**.`
+          : prompt.includes('<sources>')
+            ? (prompt.includes('<source n="1"') ? 'D\'après la page **trouvée** [1].' : 'Je n\'ai rien trouvé dans les pages.')
+            : `## Proposition de l'IA\n\nTexte écrit pour : **${instruction || 'la sélection'}**.`
       const chunks = text.match(/[\s\S]{1,12}/g) ?? []
       const send = (type: string, data: object) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })

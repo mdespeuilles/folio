@@ -6,6 +6,8 @@ const route = useRoute()
 const { favorites } = useFavorites()
 const trashOpen = ref(false)
 const searchOpen = ref(false)
+const aiEnabled = useAiEnabled()
+const { open: assistantOpen } = useAssistant()
 const { importing, importFiles } = usePageImport()
 const importInput = useTemplateRef<HTMLInputElement>('importInput')
 function onImport(event: Event) {
@@ -28,6 +30,12 @@ async function newPage(parentId: string | null = null) {
     <TeamSwitcher class="mb-2" />
     <button type="button" class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-[7px] hover:bg-elevated" aria-keyshortcuts="Control+K" @click="searchOpen = true">
       <UIcon name="i-lucide-search" class="size-[18px] text-toned" />{{ t('search.open') }}<span aria-hidden="true" class="ml-auto text-xs text-muted">{{ t('search.shortcut') }}</span>
+    </button>
+    <button
+      v-if="aiEnabled" type="button" class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-[7px] hover:bg-elevated" aria-keyshortcuts="Control+J" :aria-pressed="assistantOpen"
+      @click="assistantOpen = !assistantOpen"
+    >
+      <UIcon name="i-lucide-sparkles" class="size-[18px] text-ai-500" />{{ t('assistant.open') }}<span aria-hidden="true" class="ml-auto text-xs text-muted">{{ t('assistant.shortcut') }}</span>
     </button>
     <button type="button" class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-[7px] hover:bg-elevated" @click="newPage()">
       <span aria-hidden="true" class="flex size-[18px] items-center justify-center rounded-full bg-folio-400 text-white">

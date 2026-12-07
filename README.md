@@ -66,6 +66,10 @@ Mettre une clé API Anthropic dans `ANTHROPIC_API_KEY` (`.env` en local, `docker
 
 Dans une page : « / » puis « Demander à l'IA », Espace sur une ligne vide, ou « Demander à l'IA » dans la barre de mise en forme d'une sélection. Le texte n'entre dans la page qu'avec « Accepter » ou « Insérer en dessous ».
 
+### Assistant
+
+« Assistant » dans la barre latérale, ou Ctrl J : posez une question sur les pages de l'équipe. La réponse cite ses sources ; un clic ouvre la page. La page ouverte est lue en premier, sauf si vous décochez « Tenir compte de la page ouverte ». La conversation reste dans l'onglet et disparaît au rechargement.
+
 ### Recherche par le sens
 
 Ctrl K liste aussi, sous « Proches par le sens », les pages qui parlent du même sujet sans contenir les mots cherchés ; l'outil MCP `search_pages` les renvoie dans `similar`. Le calcul se fait sur le serveur, sans clé et sans service extérieur, avec le modèle `multilingual-e5-small` (inclus dans l'image Docker). Une page modifiée est prise en compte en moins d'une minute.
