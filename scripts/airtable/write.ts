@@ -4,7 +4,7 @@ import type { Field } from '../../packages/db/src/model.ts'
 import { contentFromJson } from '../../packages/editor/src/ydoc.ts'
 import { fileKey, type Storage } from '../../packages/storage/src/index.ts'
 import { type AirtableClient, attachmentUrl } from './client.ts'
-import { findAttachment, type ImportAttachment, type ImportPlan } from './plan.ts'
+import { findAttachment, type ImportAttachment, type ImportPlan, validAttachmentSize } from './plan.ts'
 
 interface Destination { database: Database, storage: Storage, teamId: string, userId: string, parentId?: string }
 type ImportTable = ImportPlan['tables'][number]
@@ -76,13 +76,13 @@ async function* sizedBody(body: ReadableStream<Uint8Array>, size: number) {
   }
 }
 
-async function download(file: ImportAttachment, baseId: string, client: AirtableClient, request: typeof fetch) {
+async function requestAttachment(file: ImportAttachment, baseId: string, client: AirtableClient, request: typeof fetch, method = 'GET', range?: string) {
   const get = async (initial: URL) => {
     let url = initial
     const signal = AbortSignal.timeout(300_000)
     for (let hop = 0; hop <= 3; hop++) {
       let response: Response
-      try { response = await request(url, { signal, redirect: 'manual', headers: { 'Accept-Encoding': 'identity' } }) }
+      try { response = await request(url, { method, signal, redirect: 'manual', headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } }) }
       catch { throw new Error('could not download from Airtable') }
       if (![301, 302, 303, 307, 308].includes(response.status)) return response
       await response.body?.cancel()
@@ -100,8 +100,14 @@ async function download(file: ImportAttachment, baseId: string, client: Airtable
     const row = await client.record(baseId, file.tableId, file.recordId)
     const url = findAttachment(row.fields[file.fieldId], file.sourceId)
     if (!url) throw new Error('attachment no longer exists in Airtable')
-    response = await get(url)
+    file.url = url
+    response = await get(file.url)
   }
+  return response
+}
+
+async function download(file: ImportAttachment, baseId: string, client: AirtableClient, request: typeof fetch) {
+  const response = await requestAttachment(file, baseId, client, request)
   const length = response.headers.get('content-length')
   const encoded = response.headers.get('content-encoding')
   if (!response.ok || !response.body || ((!encoded || encoded === 'identity') && length !== null && Number(length) !== file.size)) {
@@ -111,21 +117,52 @@ async function download(file: ImportAttachment, baseId: string, client: Airtable
   return response.body
 }
 
+/** Old Airtable attachments can omit size in the API. Read it from headers before deciding whether to import. */
+export async function resolveAttachmentSizes(plan: ImportPlan, client: AirtableClient, request: typeof fetch = fetch) {
+  async function sizeFrom(file: ImportAttachment, method: 'HEAD' | 'GET') {
+    const response = await requestAttachment(file, plan.id, client, request, method, method === 'GET' ? 'bytes=0-0' : undefined)
+    try {
+      if (!response.ok) return null
+      const length = response.status === 206
+        ? /^bytes 0-0\/(\d+)$/.exec(response.headers.get('content-range') ?? '')?.[1]
+        : response.headers.get('content-length')
+      const encoding = response.headers.get('content-encoding')
+      return length && (!encoding || encoding === 'identity') && /^\d+$/.test(length) ? Number(length) : null
+    }
+    finally { await response.body?.cancel() }
+  }
+  const missing = plan.files.filter(file => file.size === null)
+  for (const batch of batches(missing, 4)) {
+    await Promise.all(batch.map(async (file) => {
+      const size = await sizeFrom(file, 'HEAD').catch(() => null) ?? await sizeFrom(file, 'GET').catch(() => null)
+      if (!validAttachmentSize(file.mime, size)) {
+        plan.problems.push(`${file.tableId} / ${file.recordId} / ${file.sourceId}: attachment size could not be verified or exceeds Folio limits`)
+        return
+      }
+      file.size = size
+      plan.report.attachments.bytes += size
+      plan.report.attachments.unknownSizes--
+    }))
+  }
+}
+
 async function copyFile(file: ImportAttachment, baseId: string, destination: Destination, client: AirtableClient, request: typeof fetch): Promise<boolean> {
   const { database, storage, teamId } = destination
+  const { size } = file
+  if (size === null) throw new Error('attachment size has not been verified')
   const s3Key = fileKey(teamId, file.id)
   const row = await database.withTeam(teamId, ({ files }) => files.create({
-    id: file.id, pageId: file.pageId, s3Key, filename: file.filename, mime: file.mime, size: file.size,
+    id: file.id, pageId: file.pageId, s3Key, filename: file.filename, mime: file.mime, size,
   }, true))
-  if (row.s3Key !== s3Key || row.pageId !== file.pageId || row.size !== file.size || row.mime !== file.mime) throw new Error('the existing Folio attachment has different metadata')
+  if (row.s3Key !== s3Key || row.pageId !== file.pageId || row.size !== size || row.mime !== file.mime) throw new Error('the existing Folio attachment has different metadata')
   if (row.uploadedAt) return false
   const complete = async () => {
     const object = await storage.stat(teamId, s3Key)
-    return object?.size === file.size && object.mime === file.mime
+    return object?.size === size && object.mime === file.mime
   }
   if (!await complete()) {
-    const stream = Readable.from(sizedBody(await download(file, baseId, client, request), file.size), { objectMode: false })
-    try { await storage.putStream(teamId, s3Key, stream, file.mime, file.size) }
+    const stream = Readable.from(sizedBody(await download(file, baseId, client, request), size), { objectMode: false })
+    try { await storage.putStream(teamId, s3Key, stream, file.mime, size) }
     catch { throw new Error('could not store the file in Folio or verify the downloaded size') }
   }
   if (!await complete()) throw new Error('could not verify the file stored by Folio')
@@ -134,7 +171,7 @@ async function copyFile(file: ImportAttachment, baseId: string, destination: Des
 }
 
 export async function writeImport(plan: ImportPlan, destination: Destination, client: AirtableClient, progress: (message: string) => void = () => {}, request: typeof fetch = fetch) {
-  if (plan.problems.length) throw new Error('Import blocked. Review the problems listed in the preview.')
+  if (plan.problems.length || plan.report.attachments.unknownSizes) throw new Error('Import blocked. Review the problems listed in the preview.')
   const { database, teamId } = destination
   const root = await database.withTeam(teamId, scope => prepare(scope, plan, destination))
   const pendingFiles = await database.withTeam(teamId, async ({ databases }) => {

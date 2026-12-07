@@ -4,7 +4,7 @@ import { isUuid } from '../packages/db/src/model.ts'
 import { createStorage, storageConfigFromEnv } from '../packages/storage/src/index.ts'
 import { airtable } from './airtable/client.ts'
 import { planImport } from './airtable/plan.ts'
-import { writeImport } from './airtable/write.ts'
+import { resolveAttachmentSizes, writeImport } from './airtable/write.ts'
 
 const help = `Usage: pnpm import:airtable --base <id or exact name> [--dry-run | --apply [--parent <Folio page id>]]
 
@@ -34,6 +34,7 @@ async function main() {
   const client = airtable(required('AIRTABLE_TOKEN'))
   if (!values.apply) {
     const plan = planImport(await client.read(values.base), 'preview')
+    await resolveAttachmentSizes(plan, client)
     console.log(JSON.stringify(plan.report, null, 2))
     if (plan.problems.length) process.exitCode = 2
     return
@@ -51,6 +52,7 @@ async function main() {
     const user = await database.accounts.getUser(token.userId)
     console.error(`Destination Folio team: ${team.slug}`)
     const plan = planImport(await client.read(values.base), team.id, user?.locale)
+    await resolveAttachmentSizes(plan, client)
     console.log(JSON.stringify(plan.report, null, 2))
     const result = await writeImport(plan, { database, storage, teamId: team.id, userId: token.userId, parentId: values.parent }, client, message => console.error(message))
     console.log(JSON.stringify({ ...result, path: `/t/${team.slug}/p/${result.pageId}` }, null, 2))

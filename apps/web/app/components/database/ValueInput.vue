@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type CellValue, type Field, parseNumber } from '@folio/db/model'
+import { type CellValue, type Field, LIMITS, parseNumber } from '@folio/db/model'
 
 /** Text, number, amount, date and URL: typed, then written when leaving the field. */
 const props = defineProps<{ field: Field, value: CellValue | undefined, label: string, initial?: string, autofocus?: boolean, multiline?: boolean }>()
@@ -59,7 +59,7 @@ function onBlur() {
 <template>
   <component
     :is="multiline ? 'textarea' : 'input'" ref="input" :value="draft" :aria-label="label" :rows="multiline ? Math.min(8, draft.split('\n').length) : undefined"
-    :type="multiline ? undefined : field.type === 'date' ? 'date' : 'text'" :inputmode="numeric ? 'decimal' : field.type === 'url' ? 'url' : undefined" :maxlength="field.type === 'text' ? 5000 : 2000"
+    :type="multiline ? undefined : field.type === 'date' ? 'date' : 'text'" :inputmode="numeric ? 'decimal' : field.type === 'url' ? 'url' : undefined" :maxlength="field.type === 'text' ? LIMITS.text : LIMITS.url"
     class="w-full resize-none bg-transparent outline-none" :class="{ 'text-right': numeric && autofocus }"
     @input="draft = ($event.target as HTMLInputElement).value" @focus="focused = true; done = false" @blur="onBlur" @keydown="onKeydown"
   />

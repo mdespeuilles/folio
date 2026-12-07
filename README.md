@@ -40,7 +40,7 @@ Créez un jeton Airtable qui a les droits `data.records:read` et `schema.bases:r
 pnpm import:airtable --base "Gestion OpenAccess"
 ```
 
-Le rapport indique le nombre de lignes, de fichiers, leur volume total et les conversions par champ. Le mode à blanc lit les données et le schéma Airtable. Il ne télécharge aucun fichier et n’écrit pas dans Folio.
+Le rapport indique le nombre de lignes, de fichiers, leur volume total et les conversions par champ. Le mode à blanc lit les données et le schéma Airtable et interroge les en-têtes des pièces jointes dont la taille manque. Les valeurs d’un champ URL que Folio ne peut pas ouvrir sont conservées dans une colonne de texte dédiée.
 
 Pour lancer l’import, définissez aussi `FOLIO_TOKEN` avec un jeton d’écriture créé dans **Accès MCP** de l’équipe cible. Utilisez la configuration PostgreSQL et S3 habituelle de Folio.
 

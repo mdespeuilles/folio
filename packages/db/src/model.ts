@@ -52,7 +52,7 @@ export interface View {
   summaries: Record<string, Summary>
 }
 
-export const LIMITS = { rows: 5000, fields: 50, views: 20, options: 200, conditions: 30, sorts: 10, text: 5000, name: 100, relations: 100, rowRelations: 5000, files: 20 } as const
+export const LIMITS = { rows: 5000, fields: 50, views: 20, options: 200, conditions: 30, sorts: 10, text: 100_000, url: 2000, name: 100, relations: 100, rowRelations: 5000, files: 20 } as const
 
 /** Fields whose values are ids of the `files` table. */
 export const isFileField = (field: Pick<Field, 'type'>) => field.type === 'file' || field.type === 'image'
@@ -84,7 +84,7 @@ function isoDate(value: unknown): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null
 }
 function httpUrl(value: unknown): string | null {
-  const text = cleanText(value, 2000).trim()
+  const text = cleanText(value, LIMITS.url).trim()
   if (!text) return null
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`)

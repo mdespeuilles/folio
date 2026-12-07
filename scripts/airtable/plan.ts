@@ -22,7 +22,7 @@ export interface ImportAttachment {
   sourceId: string
   filename: string
   mime: string
-  size: number
+  size: number | null
   url: URL
 }
 interface ImportRow { id: string, values: RowValues, links: RowValues }
@@ -65,16 +65,20 @@ function fieldOf(source: AirtableField, id: string, type: FieldType, options: Re
   return field
 }
 
+export function validAttachmentSize(mime: string, size: unknown): size is number {
+  return typeof size === 'number' && Number.isSafeInteger(size) && size > 0 && size <= (isImageType(mime) ? MAX_FILE_SIZE : MAX_ATTACHMENT_SIZE)
+}
+
 function attachment(value: unknown): Omit<ImportAttachment, 'id' | 'pageId' | 'tableId' | 'recordId' | 'fieldId'> | null {
   const raw = object(value)
   const url = attachmentUrl(raw.url)
   const sourceId = string(raw.id)
   const filename = string(raw.filename)
   const mime = string(raw.type).toLowerCase() || 'application/octet-stream'
-  const size = raw.size
+  const size = raw.size ?? null
   if (!url || !/^att[\da-z]+$/i.test(sourceId) || !filename.trim() || filename.length > 255 || /[\0\r\n]/.test(filename)) return null
   if (!/^[-\w.+]+\/[-\w.+]+$/.test(mime) || mime.length > 127) return null
-  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > (isImageType(mime) ? MAX_FILE_SIZE : MAX_ATTACHMENT_SIZE)) return null
+  if (size !== null && !validAttachmentSize(mime, size)) return null
   return { sourceId, filename, mime, size, url }
 }
 
@@ -87,6 +91,7 @@ export function planImport(base: AirtableBase, teamId: string, locale = 'fr') {
   const makeId: MakeId = (...parts) => importId(teamId, base.id, ...parts)
   const problems: string[] = []
   const conversions: { table: string, field: string, airtable: string, folio: string, handling: 'snapshot' | 'conversion' }[] = []
+  const urlFallbacks: { table: string, field: string, textField: string, cells: number }[] = []
   const attachments = new Map<string, ImportAttachment>()
   const tablesById = new Map(base.tables.map(table => [table.id, table]))
   const recordIds = new Map(base.tables.map(table => [table.id, new Set(table.records.map(row => row.id))]))
@@ -140,6 +145,26 @@ export function planImport(base: AirtableBase, teamId: string, locale = 'fr') {
       }
       return field
     })
+    const urlTextFields = new Map<string, Field>()
+    const names = new Set(fields.map(field => field.name.trim().toLowerCase()))
+    for (const [index, column] of ordered.entries()) {
+      const field = fields[index]!
+      if (field.type !== 'url') continue
+      const cells = table.records.filter(record => record.fields[column.id] != null && parseValue(field, record.fields[column.id]) === undefined).length
+      if (!cells) continue
+      const label = locale === 'en' ? 'Airtable text' : 'texte Airtable'
+      let suffix = ` (${label})`
+      let name = field.name.slice(0, LIMITS.name - suffix.length) + suffix
+      for (let number = 2; names.has(name.toLowerCase()); number++) {
+        suffix = ` (${label} ${number})`
+        name = field.name.slice(0, LIMITS.name - suffix.length) + suffix
+      }
+      names.add(name.toLowerCase())
+      urlTextFields.set(column.id, { id: makeId('url-text', column.id), name, type: 'text' })
+      urlFallbacks.push({ table: table.name, field: field.name, textField: name, cells })
+    }
+    if (fields.length <= LIMITS.fields && fields.length + urlTextFields.size > LIMITS.fields) problems.push(`${table.name}: preserving invalid URLs would exceed the Folio field limit`)
+    fields.push(...urlTextFields.values())
     const rows = table.records.map((record): ImportRow => {
       const values: RowValues = {}
       const links: RowValues = {}
@@ -167,7 +192,11 @@ export function planImport(base: AirtableBase, teamId: string, locale = 'fr') {
             if (!file) return []
             const id = makeId('file', table.id, file.sourceId)
             const known = attachments.get(id)
-            if (known && (known.size !== file.size || known.mime !== file.mime || known.filename !== file.filename)) problems.push(`${cell}: conflicting Airtable attachment metadata`)
+            if (known) {
+              const sizesDiffer = known.size !== null && file.size !== null && known.size !== file.size
+              if (sizesDiffer || known.mime !== file.mime || known.filename !== file.filename) problems.push(`${cell}: conflicting Airtable attachment metadata`)
+              known.size ??= file.size
+            }
             if (!known) attachments.set(id, { ...file, id, pageId, tableId: table.id, recordId: record.id, fieldId: column.id })
             return [id]
           })
@@ -175,8 +204,14 @@ export function planImport(base: AirtableBase, teamId: string, locale = 'fr') {
           continue
         }
         const value = parseValue(field, raw)
-        if (value === undefined) problems.push(`${cell}: value does not fit the Folio ${field.type} field`)
-        else if (value !== null) values[field.id] = value
+        if (value !== undefined) {
+          if (value !== null) values[field.id] = value
+          continue
+        }
+        const textField = urlTextFields.get(column.id)
+        const original = textField && parseValue(textField, raw)
+        if (textField && typeof original === 'string') values[textField.id] = original
+        else problems.push(`${cell}: value does not fit the Folio ${field.type} field`)
       }
       return { id: makeId('row', table.id, record.id), values, links }
     })
@@ -198,8 +233,9 @@ export function planImport(base: AirtableBase, teamId: string, locale = 'fr') {
         views: (base.tables[i]?.views ?? []).map(view => ({ name: view.name, type: view.type })),
       })),
       rows: tables.reduce((count, table) => count + table.rows.length, 0),
-      attachments: { files: files.length, bytes: files.reduce((total, file) => total + file.size, 0) },
+      attachments: { files: files.length, bytes: files.reduce((total, file) => total + (file.size ?? 0), 0), unknownSizes: files.filter(file => file.size === null).length },
       conversions,
+      urlFallbacks,
       problems,
     },
   }
@@ -210,6 +246,10 @@ function parseValue(field: Field, input: unknown) {
   if (field.type === 'text') {
     value = plainText(input)
     if ((value as string).length > LIMITS.text || (value as string).includes('\0')) return undefined
+  }
+  else if (field.type === 'url') {
+    if (typeof input !== 'string' || input.trim().length > LIMITS.url || input.includes('\0')) return undefined
+    value = input.trim()
   }
   else if (field.type === 'select' || field.type === 'multiSelect') {
     if (field.type === 'multiSelect' && !Array.isArray(input)) return undefined
