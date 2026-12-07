@@ -38,7 +38,8 @@ watch([rowId, () => props.db.pending.value === 0], async ([id, saved], previous,
             <UIcon :name="FIELD_ICONS[field.type]" class="size-4 shrink-0" /><span class="truncate">{{ field.name || t('database.field.unnamed') }}</span>
           </dt>
           <dd class="min-w-0">
-            <template v-if="!editable">
+            <DatabaseLookupValue v-if="field.type === 'lookup'" :field-id="field.id" :values="row.lookups?.[field.id]" />
+            <template v-else-if="!editable">
               <DatabaseValue :field="field" :value="row.values[field.id]" />
             </template>
             <input v-else-if="field.type === 'checkbox'" type="checkbox" class="mt-2 size-4 accent-folio-500" :checked="row.values[field.id] === true" :aria-label="field.name" @change="db.setValue(row.id, field.id, ($event.target as HTMLInputElement).checked)">

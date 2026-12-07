@@ -589,7 +589,8 @@
       "file": "Fichiers",
       "image": "Images",
       "relation": "Relation vers une page",
-      "rowRelation": "Relation vers une autre table"
+      "rowRelation": "Relation vers une autre table",
+      "lookup": "Lookup"
     },
     "field": {
       "name": "Nom du champ",
@@ -675,6 +676,15 @@
       "search": "Rechercher une page à lier",
       "pagesOf": "Pages de « {title} »",
       "create": "+ Créer la page « {title} »"
+    },
+    "lookup": {
+      "relation": "Champ de relation",
+      "chooseRelation": "Choisir une relation",
+      "noRelation": "Ajoutez d’abord une relation vers une autre table",
+      "missingRelation": "Relation indisponible",
+      "column": "Colonne source",
+      "chooseColumn": "Choisir une colonne",
+      "missingColumn": "Colonne indisponible"
     },
     "rowRelation": {
       "target": "Table liée",

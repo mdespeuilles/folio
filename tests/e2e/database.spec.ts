@@ -107,12 +107,23 @@ test('database: every field type, its editor and its display', async ({ folio, p
   await expect(folio.title).toHaveValue('Atelier Durand')
 })
 
-test('database: link a row to a different table and follow the link in both directions', async ({ folio, page }) => {
+test('database: follow a linked row and refresh its lookup when the source changes', async ({ folio, page }) => {
   await folio.newPage('Clients')
-  await newDatabase(folio, ['Atelier Durand'])
+  const clientsUrl = page.url()
+  await newDatabase(folio, ['Atelier Durand', 'Studio Martin'])
   await view(page).getByLabel('Titre de la base').fill('Entreprises')
   await folio.press('Enter')
+  await addField(page, 'SIRET', 'Texte')
+  const setSiret = async (target: Page, row: number, value: string) => {
+    const field = cell(target, row, 3)
+    await field.click()
+    await field.locator('input').fill(value)
+    await field.locator('input').press('Enter')
+  }
+  await setSiret(page, 0, '00123456789012')
+  await setSiret(page, 1, '00543210987654')
   await saved(page)
+  await folio.saved()
 
   await folio.newPage('Facturation')
   await newDatabase(folio, ['Facture 2026-001'])
@@ -127,10 +138,31 @@ test('database: link a row to a different table and follow the link in both dire
   await cell(page, 0, 3).click()
   await page.getByRole('textbox', { name: 'Rechercher une ligne à lier' }).fill('durand')
   await page.getByRole('button', { name: 'Atelier Durand' }).click()
+  await page.getByRole('textbox', { name: 'Rechercher une ligne à lier' }).fill('martin')
+  await page.getByRole('button', { name: 'Studio Martin' }).click()
   await folio.press('Escape')
   await saved(page)
+  await view(page).getByRole('button', { name: 'Ajouter un champ' }).click()
+  await page.getByLabel('Nom du champ').fill('SIRET client')
+  await page.getByRole('button', { name: 'Lookup', exact: true }).click()
+  await page.getByLabel('Champ de relation').selectOption({ label: 'Entreprise' })
+  await page.getByLabel('Colonne source').selectOption({ label: 'SIRET' })
+  const lookup = cell(page, 0, 4)
+  await expect(lookup).toHaveAttribute('aria-readonly', 'true')
+  await expect(lookup).toContainText('00123456789012')
+  await expect(lookup).toContainText('00543210987654')
+  await saved(page)
   await folio.saved()
+  const source = await page.context().newPage()
+  try {
+    await source.goto(clientsUrl)
+    await setSiret(source, 0, '00666666666666')
+    await saved(source)
+    await expect(lookup).toContainText('00666666666666')
+  }
+  finally { await source.close() }
   await page.reload()
+  await expect(lookup).toContainText('00666666666666')
   await cell(page, 0, 3).getByRole('link', { name: 'Atelier Durand' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   const backlink = page.getByRole('dialog').getByRole('link', { name: /Facture 2026-001/ })

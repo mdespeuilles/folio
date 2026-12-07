@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { DatabaseContent, FileInfo } from '@folio/db'
 import { deriveContent, insertNodes, type Place, writeDocument } from '@folio/editor'
 import type { JSONContent } from '@tiptap/core'
-import { type CellValue, CURRENCIES, type Field, FIELD_TYPES, type FieldOption, FILTER_OPERATORS, type Filter, type FilterOperator, isFileField, isUuid, keepsValue, LIMITS, newView, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type RowLink, type Sort } from '@folio/db/model'
+import { type CellValue, CURRENCIES, type Field, FIELD_TYPES, type FieldOption, FILTER_OPERATORS, type Filter, type FilterOperator, isFileField, isUuid, keepsValue, LIMITS, type Lookup, newView, normalizeValue, OPERATORS, OPTION_COLORS, parseNumber, queryRows, type Row, type RowLink, type Sort } from '@folio/db/model'
 import { z } from 'zod'
 import en from '../../i18n/locales/en.json'
 import fr from '../../i18n/locales/fr.json'
@@ -17,6 +17,10 @@ const MAX_ROWS = 100
 
 const name = z.string().trim().min(1).max(LIMITS.name)
 const optionNames = z.array(name).max(LIMITS.options)
+const lookup = z.object({
+  relation_field: name.describe('Name or id of a rowRelation field in this database'),
+  source_field_id: id.describe('Id of the field in the linked database'),
+}).describe('Only for lookup fields')
 const newField = z.object({
   name,
   type: z.enum(FIELD_TYPES),
@@ -24,6 +28,7 @@ const newField = z.object({
   currency: z.enum(CURRENCIES).optional().describe('Only for currency, EUR by default'),
   multiline: z.boolean().optional().describe('Only for text: shown on several lines'),
   target_database_id: id.optional().describe('Required for rowRelation: id of the other database'),
+  lookup: lookup.optional(),
 })
 const changedField = z.object({
   field: z.string().max(100).describe('Name or id of the field'),
@@ -33,6 +38,7 @@ const changedField = z.object({
   currency: z.enum(CURRENCIES).optional(),
   multiline: z.boolean().optional().describe('Only for text'),
   target_database_id: id.optional().describe('Required when changing the type to rowRelation'),
+  lookup: lookup.optional(),
 })
 const plain = (text: string) => text.replaceAll('\u0000', '')
 
@@ -105,11 +111,16 @@ function showValue(field: Field, stored: CellValue | undefined, pages: Map<strin
   return stored
 }
 const showRows = (database: DatabaseContent, pages: Map<string, string>) => {
-  const { fields, linkedRows } = database
+  const { fields, linkedRows, lookupSources } = database
   const files = new Map(database.files.map(file => [file.id, file]))
   const rows = new Map(linkedRows.map(row => [row.id, row]))
   const keys = fields.map(field => fields.filter(other => sameName(other.name, field.name)).length > 1 ? field.id : field.name || field.id)
-  return (row: Row) => ({ id: row.id, values: Object.fromEntries(fields.map((field, index) => [keys[index], showValue(field, row.values[field.id], pages, files, rows)])) })
+  return (row: Row) => ({ id: row.id, values: Object.fromEntries(fields.map((field, index) => {
+    const show = (column: Field, value: CellValue | undefined) => showValue(column, value, pages, files, rows)
+    if (field.type !== 'lookup') return [keys[index], show(field, row.values[field.id])]
+    const source = lookupSources[field.id]
+    return [keys[index], source ? (row.lookups?.[field.id] ?? []).map(value => show(source.field, value)) : []]
+  })) })
 }
 /** Known names are kept as they are, the others are added. */
 function withOptions(options: FieldOption[], names: string[]): FieldOption[] {
@@ -121,22 +132,36 @@ function withOptions(options: FieldOption[], names: string[]): FieldOption[] {
   return out
 }
 /** Nothing that was asked is silently left out. */
-function buildField(id: string, title: string, type: Field['type'], options: FieldOption[] | undefined, currency: string | undefined, multiline?: boolean, targetDatabaseId?: string): Field {
+function buildField(id: string, title: string, type: Field['type'], config: Pick<Field, 'options' | 'currency' | 'multiline' | 'targetDatabaseId' | 'lookup'>): Field {
+  const { options, currency, multiline, targetDatabaseId, lookup } = config
   const selecting = type === 'select' || type === 'multiSelect'
   if (options && !selecting) throw new ToolError(`“${title}” (${type}) takes no options.`)
   if (currency && type !== 'currency') throw new ToolError(`“${title}” (${type}) takes no currency.`)
   if (multiline && type !== 'text') throw new ToolError(`Only a text is shown on several lines, not “${title}” (${type}).`)
   if (type === 'rowRelation' && !targetDatabaseId) throw new ToolError(`Give target_database_id for “${title}”.`)
   if (type !== 'rowRelation' && targetDatabaseId) throw new ToolError(`target_database_id is only for rowRelation fields.`)
-  return { id, name: plain(title), type, ...(selecting ? { options: options ?? [] } : {}), ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}), ...(targetDatabaseId ? { targetDatabaseId } : {}) }
+  if (type === 'lookup' && !lookup) throw new ToolError(`Give lookup.relation_field and lookup.source_field_id for “${title}”.`)
+  if (type !== 'lookup' && lookup) throw new ToolError('lookup is only for lookup fields.')
+  return { id, name: plain(title), type, ...(selecting ? { options: options ?? [] } : {}), ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}), ...(targetDatabaseId ? { targetDatabaseId } : {}), ...(lookup ? { lookup } : {}) }
 }
 /** Fields are addressed by name: two of them never get the same one from here. */
 function checkNames(names: string[], all: string[]) {
   for (const given of names) if (!plain(given).trim() || all.filter(other => sameName(other, given)).length > 1) throw new ToolError(`Each field needs its own name: “${given}”.`)
 }
-const createField = (input: z.infer<typeof newField>) => buildField(crypto.randomUUID(), input.name, input.type, input.options && withOptions([], input.options), input.currency, input.multiline, input.target_database_id)
+const lookupInput = (input: z.infer<typeof lookup>): Lookup => ({ relationFieldId: input.relation_field, sourceFieldId: input.source_field_id })
+const resolveLookup = (field: Field, fields: Field[]): Field => field.lookup
+  ? { ...field, lookup: { ...field.lookup, relationFieldId: fieldOf(fields, field.lookup.relationFieldId).id } }
+  : field
+const createField = (input: z.infer<typeof newField>) => buildField(crypto.randomUUID(), input.name, input.type, {
+  options: input.options && withOptions([], input.options), currency: input.currency, multiline: input.multiline,
+  targetDatabaseId: input.target_database_id, lookup: input.lookup && lookupInput(input.lookup),
+})
 
-const showField = ({ id: fieldId, name, type, options, currency, multiline, targetDatabaseId }: Field) => ({ id: fieldId, name, type, ...(options ? { options: options.map(option => option.name) } : {}), ...(currency ? { currency } : {}), ...(multiline ? { multiline } : {}), ...(targetDatabaseId ? { target_database_id: targetDatabaseId } : {}) })
+const showField = ({ id: fieldId, name, type, options, currency, multiline, targetDatabaseId, lookup }: Field) => ({
+  id: fieldId, name, type, ...(options ? { options: options.map(option => option.name) } : {}), ...(currency ? { currency } : {}),
+  ...(multiline ? { multiline } : {}), ...(targetDatabaseId ? { target_database_id: targetDatabaseId } : {}),
+  ...(lookup ? { lookup: { relation_field: lookup.relationFieldId, source_field_id: lookup.sourceFieldId } } : {}),
+})
 
 export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
   const load = (databaseId: string) => ctx.withTeam(async ({ databases, pages }) => {
@@ -153,7 +178,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
   }, answer(async () => ctx.withTeam(async ({ databases }) => {
     const list = await databases.list()
     const full: DatabaseContent[] = []
-    for (const item of list) full.push(await databases.get(item.id))
+    for (const item of list) full.push(await databases.get(item.id, false))
     return { databases: full.map(item => ({ id: item.id, title: item.title, url: databaseUrl(ctx, item.id), page_id: item.pageId, page_url: pageUrl(ctx, item.pageId), rows: item.rows.length, fields: item.fields.map(showField), views: item.views.map(view => ({ id: view.id, name: view.name, type: view.type })) })) }
   })))
 
@@ -179,7 +204,11 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
     const view = input.view ? database.views.find(item => item.id === input.view || sameName(item.name, input.view!)) : undefined
     if (input.view && !view) throw new ToolError(`No view “${input.view}”. Views: ${database.views.map(item => item.name).join(', ')}.`)
     const rowTitles = new Map(database.linkedRows.map(row => [row.id, row.title]))
-    const labels = { pageTitle: (key: string) => titles.get(key), rowTitle: (key: string) => rowTitles.get(key) }
+    const fileNames = new Map(database.files.map(file => [file.id, file.filename]))
+    const labels = {
+      pageTitle: (key: string) => titles.get(key), rowTitle: (key: string) => rowTitles.get(key), fileName: (key: string) => fileNames.get(key),
+      lookupField: (key: string) => database.lookupSources[key]?.field,
+    }
     const filter: Filter | undefined = input.filter && {
       match: input.filter.match,
       conditions: input.filter.conditions.map((condition) => {
@@ -188,7 +217,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         if (!OPERATORS[field.type].includes(operator)) throw new ToolError(`“${field.name}” (${field.type}) accepts: ${OPERATORS[field.type].join(', ')}.`)
         const given = condition.value ?? null
         // A part of a word is enough to search a text or an address.
-        const read = field.type === 'text' || field.type === 'url' ? given === null ? null : String(given) : field.type === 'checkbox' ? given === true || given === 'true' : readValue(field, given, pages, null)
+        const read = field.type === 'text' || field.type === 'url' || field.type === 'lookup' ? given === null ? null : String(given) : field.type === 'checkbox' ? given === true || given === 'true' : readValue(field, given, pages, null)
         return { id: field.id, fieldId: field.id, operator, value: read }
       }),
     }
@@ -237,6 +266,7 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         id: row.id,
         values: Object.fromEntries(Object.entries(row.values).map(([key, given]) => {
           const field = fieldOf(database.fields, key)
+          if (field.type === 'lookup') throw new ToolError(`“${field.name}” is read-only. Change the relation or the value in the linked database.`)
           if (input.create_options && !created.has(field.id)) created.set(field.id, new Map())
           return [field.id, readValue(field, given, list, created.get(field.id) ?? null)]
         })),
@@ -283,7 +313,8 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
     const title = plain(givenTitle)
     const databaseId = crypto.randomUUID()
     const block = { type: 'database', attrs: { databaseId, label: title || null } }
-    const fields = given.map(createField)
+    const definitions = given.map(createField)
+    const fields = definitions.map(field => resolveLookup(field, definitions))
     await ctx.withTeam(({ pages }) => pages.getLive(pageId))
     const locale = (await useDatabase().accounts.getUser(ctx.userId))?.locale
     const view = newView(crypto.randomUUID(), (locale === 'en' ? en : fr).database.views.table, 'table')
@@ -345,7 +376,9 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         const currency = change.currency ?? (type === 'currency' ? field.currency : undefined)
         const multiline = change.multiline ?? (type === 'text' ? field.multiline : undefined)
         const target = change.target_database_id ?? (type === 'rowRelation' ? field.targetDatabaseId : undefined)
-        const next = buildField(field.id, change.name ?? field.name, type, options, currency, multiline, target)
+        const lookup = change.lookup ? lookupInput(change.lookup) : type === 'lookup' ? field.lookup : undefined
+        const definition = buildField(field.id, change.name ?? field.name, type, { options, currency, multiline, targetDatabaseId: target, lookup })
+        const next = resolveLookup(definition, database.fields.map(item => ({ ...item, name: renamed(item) })))
         await databases.putField(databaseId, type === 'relation' && field.rootPageId ? { ...next, rootPageId: field.rootPageId } : next)
         if (type === field.type) continue
         const after = await databases.get(databaseId)
@@ -354,7 +387,14 @@ export function registerDatabaseTools(server: McpServer, ctx: McpContext) {
         const lost = database.rows.filter(row => !keepsValue(row.values[field.id], values.get(row.id), field, stored)).length
         if (lost) throw new ToolError(`Nothing was changed: “${field.name}” cannot become ${type} without losing the value of ${lost} row(s). Change these values first, or add a new field.`)
       }
-      for (const field of added) await databases.putField(databaseId, createField(field))
+      if (added.length) {
+        const fields = (await databases.fields(databaseId)).slice()
+        for (const input of added) {
+          const field = resolveLookup(createField(input), fields)
+          await databases.putField(databaseId, field)
+          fields.push(field)
+        }
+      }
       return databases.get(databaseId)
     })
     await withLiveDocument(ctx, result.pageId, ({ notify }) => notify(`database-changed:${databaseId}`)).catch(() => {})

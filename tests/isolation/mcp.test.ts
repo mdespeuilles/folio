@@ -408,6 +408,31 @@ describe('database structure', () => {
     expect(changed.fields[1]).toMatchObject({ ...link, name: 'Client' })
   })
 
+  it('configures lookups and reads current values from multiple linked rows', async () => {
+    const { id } = await ok('create_page', { title: 'Annuaire' })
+    const companies = await ok('create_database', { page_id: id, title: 'Entreprises', fields: [text('Nom'), text('SIRET'), { name: 'Effectif', type: 'number' }] })
+    const { rows: [first, second] } = await ok('upsert_rows', { database_id: companies.id, rows: [
+      { values: { Nom: 'Atelier', SIRET: '00123456789012', Effectif: 12 } },
+      { values: { Nom: 'Studio', SIRET: '00543210987654', Effectif: 0 } },
+    ] })
+    const lookup = { relation_field: 'Entreprise', source_field_id: companies.fields[1].id }
+    const invoices = await ok('create_database', { page_id: id, title: 'Factures', fields: [
+      text('Nom'), { name: 'SIRET', type: 'lookup', lookup },
+      { name: 'Entreprise', type: 'rowRelation', target_database_id: companies.id },
+    ] })
+    const { rows: [invoice] } = await ok('upsert_rows', { database_id: invoices.id, rows: [{ values: { Nom: 'F-001', Entreprise: [second.id, first.id] } }] })
+    expect(invoice.values.SIRET).toEqual(['00543210987654', '00123456789012'])
+    await refused('upsert_rows', { database_id: invoices.id, rows: [{ id: invoice.id, values: { SIRET: null } }] }, 'read-only')
+    await ok('upsert_rows', { database_id: companies.id, rows: [{ id: first.id, values: { SIRET: '00666666666666' } }] })
+    const query = () => ok('query_database', { database_id: invoices.id })
+    const found = await ok('query_database', { database_id: invoices.id, filter: { conditions: [{ field: 'SIRET', operator: 'contains', value: '6666' }] } })
+    expect(found.rows[0].values.SIRET).toEqual(['00543210987654', '00666666666666'])
+    await ok('update_database', { database_id: invoices.id, update_fields: [{ field: 'SIRET', name: 'Effectifs', lookup: { ...lookup, source_field_id: companies.fields[2].id } }] })
+    expect((await query()).rows[0].values.Effectifs).toEqual([0, 12])
+    await a.request('DELETE', a.api(`/databases/${companies.id}/fields/${companies.fields[2].id}`))
+    expect((await query()).rows[0].values.Effectifs).toEqual([])
+  })
+
   it('refuses without leaving a database behind', async () => {
     const before = await count()
     const base = { page_id: homeA, title: 'x' }

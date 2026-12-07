@@ -44,11 +44,12 @@ export interface PublicDatabase { title: string, type: 'table' | 'list', fields:
 
 /** What the first view shows, and nothing else: hidden fields, filtered rows and unused options stay inside. */
 async function publicDatabase(scope: TeamScope, id: string, visible: Map<string, PageSummary>): Promise<PublicDatabase | null> {
-  const database = await scope.databases.get(id).catch(() => null)
+  const database = await scope.databases.get(id, false).catch(() => null)
   const view = database?.views[0]
   if (!database || !view || database.readOnly || !visible.has(database.pageId)) return null
-  const shown = database.fields.filter(field => field.type !== 'rowRelation' && !view.hidden.includes(field.id))
-  const rows = queryRows(database.fields, database.rows, { filter: view.filter, sorts: view.sorts }, { pageTitle: pageId => visible.get(pageId)?.title })
+  const fields = database.fields.filter(field => field.type !== 'lookup')
+  const shown = fields.filter(field => field.type !== 'rowRelation' && !view.hidden.includes(field.id))
+  const rows = queryRows(fields, database.rows, { filter: view.filter, sorts: view.sorts }, { pageTitle: pageId => visible.get(pageId)?.title })
     .map(row => ({
       id: row.id,
       values: Object.fromEntries(shown.flatMap((field) => {

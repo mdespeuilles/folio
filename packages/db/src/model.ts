@@ -1,12 +1,13 @@
 /** Typed fields, views, filters and sorts of a database. Pure code: shared by the server, the interface and, later, the MCP. */
 
-export const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'file', 'image', 'relation', 'rowRelation'] as const
+export const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'file', 'image', 'relation', 'rowRelation', 'lookup'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 export const OPTION_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const
 export type OptionColor = (typeof OPTION_COLORS)[number]
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'JPY'] as const
 
 export interface FieldOption { id: string, name: string, color: OptionColor }
+export interface Lookup { relationFieldId: string, sourceFieldId: string }
 /** The first field is the title of a row: always a text, it cannot be removed. */
 export interface Field {
   id: string
@@ -22,12 +23,14 @@ export interface Field {
   rootPageId?: string | null
   /** rowRelation: the database that owns the linked rows. */
   targetDatabaseId?: string
+  lookup?: Lookup
 }
 
 export type CellValue = string | number | boolean | string[]
 export type RowValues = Record<string, CellValue>
-export interface Row { id: string, position: number, values: RowValues }
+export interface Row { id: string, position: number, values: RowValues, lookups?: Record<string, CellValue[]> }
 export interface RowLink { id: string, databaseId: string, title: string }
+export interface LookupSource { databaseId: string, pageId: string, field: Field }
 
 export const FILTER_OPERATORS = ['contains', 'notContains', 'is', 'isNot', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'] as const
 export type FilterOperator = (typeof FILTER_OPERATORS)[number]
@@ -65,6 +68,7 @@ export const OPERATORS: Record<FieldType, FilterOperator[]> = {
   checkbox: ['is'],
   relation: ['contains', 'notContains', 'empty', 'notEmpty'],
   rowRelation: ['contains', 'notContains', 'empty', 'notEmpty'],
+  lookup: ['contains', 'notContains', 'empty', 'notEmpty'],
   file: ['empty', 'notEmpty'],
   image: ['empty', 'notEmpty'],
 }
@@ -91,6 +95,7 @@ function httpUrl(value: unknown): string | null {
 
 /** The stored form of a value; `null` is empty, `undefined` is invalid for this field. */
 export function normalizeValue(field: Field, value: unknown): CellValue | null | undefined {
+  if (field.type === 'lookup') return undefined
   if (value === null || value === undefined || value === '') return null
   switch (field.type) {
     case 'text': return typeof value === 'string' ? cleanText(value, LIMITS.text) || null : undefined
@@ -145,7 +150,7 @@ export function convertValue(value: CellValue | undefined, from: Field, to: Fiel
   if (from.type === 'multiSelect' && to.type === 'select') return normalizeValue(to, (value as string[])[0]) ?? null
   if ((from.type === 'number' || from.type === 'currency') && (to.type === 'number' || to.type === 'currency')) return value
   if (isFileField(from) && isFileField(to)) return value
-  const isLink = (field: Field) => field.type === 'relation' || field.type === 'rowRelation' || isFileField(field)
+  const isLink = (field: Field) => field.type === 'relation' || field.type === 'rowRelation' || field.type === 'lookup' || isFileField(field)
   if (isLink(from) || isLink(to)) return null
   const text = from.type === 'select' ? optionName(value as string) : from.type === 'multiSelect' ? (value as string[]).map(optionName).join(', ') : from.type === 'checkbox' ? (value ? 'true' : '') : String(value)
   switch (to.type) {
@@ -204,7 +209,13 @@ function matches(field: Field, value: CellValue | undefined, { operator, value: 
   return operator === 'gt' ? a > b : operator === 'gte' ? a >= b : operator === 'lt' ? a < b : a <= b
 }
 
-export interface Labels { pageTitle?: (id: string) => string | undefined, rowTitle?: (id: string) => string | undefined, fileName?: (id: string) => string | undefined, locale?: string }
+export interface Labels {
+  pageTitle?: (id: string) => string | undefined
+  rowTitle?: (id: string) => string | undefined
+  fileName?: (id: string) => string | undefined
+  lookupField?: (id: string) => Field | undefined
+  locale?: string
+}
 
 /** A value as text, the way it reads outside of the app. */
 export function valueText(field: Field, value: CellValue | undefined, labels: Labels = {}): string {
@@ -217,9 +228,21 @@ export function valueText(field: Field, value: CellValue | undefined, labels: La
   return String(value)
 }
 
-/** What the search index keeps of a row. Linked pages are found on their own. */
+/** The values of a lookup are included only in the read model. */
+function readableValue(field: Field, row: Pick<Row, 'values' | 'lookups'>, labels: Labels): CellValue | undefined {
+  if (field.type !== 'lookup') return row.values[field.id]
+  const source = labels.lookupField?.(field.id)
+  const values = row.lookups?.[field.id]
+  return source && values?.length ? values.map(value => valueText(source, value, labels)).filter(Boolean).join(', ') || undefined : undefined
+}
+
+export function rowValueText(field: Field, row: Pick<Row, 'values' | 'lookups'>, labels: Labels): string {
+  return valueText(field, readableValue(field, row, labels), labels)
+}
+
+/** What the search index keeps of a row. Linked and computed values are resolved when the database is read. */
 export function rowSearchText(fields: Field[], values: RowValues): string {
-  return fields.filter(field => field.type !== 'checkbox' && field.type !== 'relation' && field.type !== 'rowRelation' && !isFileField(field)).map((field) => {
+  return fields.filter(field => field.type !== 'checkbox' && field.type !== 'relation' && field.type !== 'rowRelation' && field.type !== 'lookup' && !isFileField(field)).map((field) => {
     const text = valueText(field, values[field.id])
     return field.type === 'multiSelect' ? text.replaceAll(', ', ' ') : text
   }).filter(Boolean).join('\n').slice(0, 20000)
@@ -251,17 +274,21 @@ export function queryRows<T extends Row>(fields: Field[], rows: T[], query: { fi
   const collator = new Intl.Collator(labels.locale ?? 'fr', { numeric: true, sensitivity: 'base' })
   const words = fold(query.search ?? '').split(/\s+/).filter(Boolean)
   const test = (row: T) => {
-    const check = (condition: FilterCondition) => matches(byId.get(condition.fieldId)!, row.values[condition.fieldId], condition)
+    const check = (condition: FilterCondition) => {
+      const field = byId.get(condition.fieldId)!
+      return matches(field, readableValue(field, row, labels), condition)
+    }
     if (conditions.length && !(query.filter!.match === 'any' ? conditions.some(check) : conditions.every(check))) return false
     if (!words.length) return true
-    const text = fold(fields.map(field => valueText(field, row.values[field.id], labels)).join(' '))
+    const text = fold(fields.map(field => rowValueText(field, row, labels)).join(' '))
     return words.every(word => text.includes(word))
   }
   const found = rows.filter(test)
   if (!sorts.length) return found
   return found.map((row, index) => ({ row, index })).sort((a, b) => {
     for (const { fieldId, direction } of sorts) {
-      const order = compare(byId.get(fieldId)!, a.row.values[fieldId], b.row.values[fieldId], direction, labels, collator)
+      const field = byId.get(fieldId)!
+      const order = compare(field, readableValue(field, a.row, labels), readableValue(field, b.row, labels), direction, labels, collator)
       if (order) return order
     }
     return a.index - b.index
@@ -269,6 +296,7 @@ export function queryRows<T extends Row>(fields: Field[], rows: T[], query: { fi
 }
 
 export function summarize(field: Field, rows: Row[], summary: Summary): number | null {
+  if (field.type === 'lookup') return summary === 'count' ? rows.filter(row => row.lookups?.[field.id]?.length).length : null
   const values = rows.map(row => row.values[field.id]).filter(value => !isEmpty(value))
   if (summary === 'count') return values.length
   const numbers = values.filter((value): value is number => typeof value === 'number')
@@ -300,6 +328,10 @@ export function sanitizeField(input: unknown): Field | null {
   if (type === 'rowRelation') {
     if (!isUuid(raw.targetDatabaseId)) return null
     field.targetDatabaseId = raw.targetDatabaseId
+  }
+  if (type === 'lookup') {
+    if (!isUuid(raw.lookup?.relationFieldId) || !isUuid(raw.lookup?.sourceFieldId)) return null
+    field.lookup = { relationFieldId: raw.lookup.relationFieldId, sourceFieldId: raw.lookup.sourceFieldId }
   }
   return field
 }

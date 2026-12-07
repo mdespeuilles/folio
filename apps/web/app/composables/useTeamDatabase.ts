@@ -1,7 +1,7 @@
-import { type CellValue, type Field, LIMITS, newView, normalizeValue, type Row, type RowLink, type View } from '@folio/db/model'
+import { type CellValue, type Field, LIMITS, type LookupSource, newView, normalizeValue, type Row, type RowLink, type View } from '@folio/db/model'
 
 export interface FileInfo { id: string, filename: string, mime: string, size: number }
-export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[], linkedRows: RowLink[] }
+export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[], linkedRows: RowLink[], lookupSources: Record<string, LookupSource> }
 export type DatabaseSummaryItem = Pick<DatabaseItem, 'id' | 'pageId' | 'title' | 'icon' | 'color'>
 
 interface Store {
@@ -43,41 +43,65 @@ export function useTeamDatabase(id: string, team: string) {
     guardUnload()
     const data = shallowRef<DatabaseItem | null>(null)
     const store: Store = { data, error: ref(null), pending: ref(0), users: 0, queue: [], running: false, stale: false, added: new Set(), notify: () => {}, close: () => {} }
-    let channel: ReturnType<typeof openPageDocument> | undefined
-    let channelPage = ''
+    const channels = new Map<string, ReturnType<typeof openPageDocument>>()
+    let messages = new Set<string>()
+    let reading = 0
 
-    const listen = (pageId: string) => {
-      if (channelPage === pageId) return
-      channel?.messageListeners.delete(onMessage)
-      channel?.release()
-      channelPage = pageId
-      channel = openPageDocument(team, pageId, config.public.collabUrl)
-      channel.messageListeners.add(onMessage)
+    const listen = (database: DatabaseItem) => {
+      const sources = Object.values(database.lookupSources)
+      const pages = new Set([database.pageId, ...sources.map(source => source.pageId)])
+      messages = new Set([id, ...sources.map(source => source.databaseId)].map(databaseId => `database-changed:${databaseId}`))
+      for (const [pageId, channel] of channels) {
+        if (pages.has(pageId)) continue
+        channel.messageListeners.delete(onMessage)
+        channel.release()
+        channels.delete(pageId)
+      }
+      for (const pageId of pages) {
+        if (channels.has(pageId)) continue
+        const channel = openPageDocument(team, pageId, config.public.collabUrl)
+        channel.messageListeners.add(onMessage)
+        channels.set(pageId, channel)
+      }
     }
     const load = async () => {
       // An answer read before our changes were sent would undo them on screen.
       if (store.pending.value > 0) { store.stale = true; return }
+      const request = ++reading
       try {
         const next = await $fetch<DatabaseItem>(base)
+        if (request !== reading) return
         if (store.pending.value > 0) { store.stale = true; return }
         data.value = next
         store.error.value = null
-        listen(next.pageId)
+        listen(next)
       }
       catch (e) {
+        if (request !== reading) return
         const code = (e as { statusCode?: number }).statusCode
         if (code === 404) { store.error.value = 'missing'; data.value = null }
         else if (!data.value) store.error.value = 'network'
       }
     }
-    const onMessage = (payload: string) => { if (payload === `database-changed:${id}`) load() }
+    const onMessage = (payload: string) => { if (messages.has(payload)) load() }
     const onFocus = () => { load() }
     window.addEventListener('focus', onFocus)
-    store.notify = () => channel?.provider.sendStateless(`database-changed:${id}`)
+    store.notify = () => {
+      const channel = channels.get(data.value?.pageId ?? '')
+      if (!channel) return
+      const payload = `database-changed:${id}`
+      channel.provider.sendStateless(payload)
+      // The server forwards to other clients. Views in this tab share the same client.
+      channel.messageListeners.forEach((listener) => { if (listener !== onMessage) listener(payload) })
+    }
     store.close = () => {
       window.removeEventListener('focus', onFocus)
-      channel?.messageListeners.delete(onMessage)
-      channel?.release()
+      reading++
+      for (const channel of channels.values()) {
+        channel.messageListeners.delete(onMessage)
+        channel.release()
+      }
+      channels.clear()
       stores.delete(key)
     }
     load()
@@ -173,6 +197,7 @@ export function useTeamDatabase(id: string, team: string) {
           return { ...item, values: next === null ? rest : { ...rest, [fieldId]: next } }
         })
       })
+      if (store.data.value?.fields.some(item => item.lookup?.relationFieldId === fieldId)) store.stale = true
       put(`/rows/${rowId}`, { values: { [fieldId]: next } }, 'PATCH')
     },
     /** `afterId`: undefined is the end, null the beginning. */
@@ -210,10 +235,11 @@ export function useTeamDatabase(id: string, team: string) {
         // Values of another type are not shown until the server has converted them.
         if (previous && previous.type !== field.type) draft.rows = draft.rows.map(({ values: { [field.id]: _old, ...values }, ...row }) => ({ ...row, values }))
       })
+      if ((previous && previous.type !== field.type) || field.type === 'lookup' || removedOptions?.length) store.stale = true
       put(`/fields/${field.id}`, { field, index, removedOptions })
-      if ((previous && previous.type !== field.type) || removedOptions?.length) store.stale = true
     },
     removeField: (fieldId: string) => {
+      if (store.data.value?.fields.some(field => field.lookup?.relationFieldId === fieldId || (field.id === fieldId && field.lookup))) store.stale = true
       change((draft) => {
         draft.fields = draft.fields.filter(field => field.id !== fieldId)
         for (const view of draft.views) {

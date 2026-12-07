@@ -7,9 +7,11 @@ const emit = defineEmits<{ renamed: [title: string], removed: [] }>()
 const { t } = useI18n()
 const db = useTeamDatabase(props.databaseId, props.team)
 const linkedRows = computed(() => new Map(db.data.value?.linkedRows.map(row => [row.id, row])))
-const { labels } = useValueFormat(() => db.data.value?.files, () => linkedRows.value)
+const lookupSources = computed(() => db.data.value?.lookupSources ?? {})
+const { labels } = useValueFormat(() => db.data.value?.files, () => linkedRows.value, () => lookupSources.value)
 provide(DATABASE_FILES, computed(() => db.data.value?.files ?? []))
 provide(DATABASE_ROW_LINKS, linkedRows)
+provide(DATABASE_LOOKUP_SOURCES, lookupSources)
 onBeforeUnmount(() => db.release())
 
 const data = db.data

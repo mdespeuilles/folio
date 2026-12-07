@@ -589,7 +589,8 @@
       "file": "Files",
       "image": "Images",
       "relation": "Relation to a page",
-      "rowRelation": "Relation to another table"
+      "rowRelation": "Relation to another table",
+      "lookup": "Lookup"
     },
     "field": {
       "name": "Field name",
@@ -675,6 +676,15 @@
       "search": "Find a page to link",
       "pagesOf": "Pages of “{title}”",
       "create": "+ Create page “{title}”"
+    },
+    "lookup": {
+      "relation": "Relation field",
+      "chooseRelation": "Choose a relation",
+      "noRelation": "Add a relation to another table first",
+      "missingRelation": "Relation unavailable",
+      "column": "Source column",
+      "chooseColumn": "Choose a column",
+      "missingColumn": "Column unavailable"
     },
     "rowRelation": {
       "target": "Linked table",

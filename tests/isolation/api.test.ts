@@ -70,6 +70,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'databases/[id]/index.patch.ts': { method: 'PATCH', path: () => `/databases/${database}`, body: () => ({ title: 'pirate' }) },
   'databases/[id]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}` },
   'databases/[id]/row-links.get.ts': { method: 'GET', path: () => `/databases/${database}/row-links` },
+  'databases/[id]/fields/index.get.ts': { method: 'GET', path: () => `/databases/${database}/fields` },
   'databases/[id]/fields/[field]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/fields/${FIELD}`, body: () => ({ field: { name: 'pirate', type: 'text' } }) },
   'databases/[id]/fields/[field]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/fields/${STATUS}` },
   'databases/[id]/views/[view]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/views/${VIEW}`, body: () => ({ view: { name: 'pirate', type: 'table' } }) },
@@ -286,6 +287,8 @@ describe('databases', () => {
     const invoices = a.api(`/databases/${target}`)
     const field = crypto.randomUUID()
     const relation = { name: 'Factures', type: 'rowRelation', targetDatabaseId: target }
+    const lookupId = crypto.randomUUID()
+    const lookup = { name: 'Numéros', type: 'lookup', lookup: { relationFieldId: field, sourceFieldId: FIELD } }
     const ids = Array.from({ length: 154 }, () => crypto.randomUUID())
     const db = createDatabase(inject('databaseUrl'))
     try {
@@ -300,10 +303,14 @@ describe('databases', () => {
     const set = (values: string[]) => a.request('PATCH', api(`/rows/${source}`), { values: { [field]: values } })
     expect((await putField(field, { ...relation, targetDatabaseId: database })).status).toBe(404)
     expect((await putField(field, { ...relation, targetDatabaseId: base })).status).toBe(422)
+    expect((await putField(lookupId, lookup)).status).toBe(422)
     expect((await putField(field, relation)).status).toBe(200)
+    expect((await putField(lookupId, lookup)).status).toBe(200)
     expect((await set([first!, source])).status).toBe(404)
     expect((await set([first!, ROW])).status).toBe(404)
     expect((await set(ids)).data.values[field]).toEqual(ids)
+    expect((await read()).rows[0].lookups[lookupId]).toEqual(ids.map((_, index) => `Facture ${index + 1}`))
+    expect((await a.request('PATCH', api(`/rows/${source}`), { values: { [lookupId]: null } })).status).toBe(422)
     expect((await read()).linkedRows).toEqual(expect.arrayContaining([{ id: first, title: 'Facture 1', databaseId: target }]))
     expect((await a.request('GET', `${invoices}/row-links`)).data).toHaveLength(154)
     const incoming = () => a.request('GET', `${invoices}/rows/${first}/incoming-links`)
@@ -317,9 +324,11 @@ describe('databases', () => {
     await a.request('DELETE', `${invoices}/rows/${first}`)
     expect((await incoming()).status).toBe(404)
     expect((await read()).rows[0].values[field]).toEqual(others)
+    expect((await read()).rows[0].lookups[lookupId]).toHaveLength(153)
     expect((await set(ids)).status).toBe(404)
     expect((await set(others)).status).toBe(200)
     await a.request('DELETE', api(`/rows/${source}`))
+    await a.request('DELETE', api(`/fields/${lookupId}`))
     await a.request('DELETE', api(`/fields/${field}`))
     await a.request('DELETE', invoices)
   })

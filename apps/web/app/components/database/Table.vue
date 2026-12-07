@@ -31,7 +31,7 @@ async function focus(row: string, field: string) {
 }
 function edit(row: string, field: Field, initial?: string) {
   active.value = { row, field: field.id }
-  if (!props.editable) return
+  if (!props.editable || field.type === 'lookup') return
   if (field.type === 'checkbox') { toggle(row, field); return }
   editing.value = { row, field: field.id, initial }
 }
@@ -177,11 +177,12 @@ defineExpose({ focusRow: (id: string) => {
         <tr v-for="row in visible" :key="row.id" class="group/row">
           <td
             v-for="(field, index) in fields" :key="field.id" role="gridcell" :data-row="row.id" :data-field="field.id" :tabindex="isActive(row.id, field.id) && !isEditing(row.id, field.id) ? 0 : -1"
-            :class="{ 'is-editing': isEditing(row.id, field.id), 'text-right': isNumeric(field), 'font-medium': !index }" :aria-label="field.name" :aria-readonly="!editable"
+            :class="{ 'is-editing': isEditing(row.id, field.id), 'text-right': isNumeric(field), 'font-medium': !index }" :aria-label="field.name" :aria-readonly="!editable || field.type === 'lookup'"
             @click="edit(row.id, field)" @focus="active = { row: row.id, field: field.id }" @keydown="onKeydown($event, row.id, field)"
           >
+            <DatabaseLookupValue v-if="field.type === 'lookup'" :field-id="field.id" :values="row.lookups?.[field.id]" compact />
             <DatabaseValueInput
-              v-if="isEditing(row.id, field.id) && isTyped(field)" :field="field" :value="row.values[field.id]" :label="field.name" :initial="editing?.initial" autofocus
+              v-else-if="isEditing(row.id, field.id) && isTyped(field)" :field="field" :value="row.values[field.id]" :label="field.name" :initial="editing?.initial" autofocus
               :multiline="field.type === 'text' && field.multiline" @commit="next => commit(row.id, field, next)" @leave="direction => leave(row.id, field.id, direction)" @click.stop
             />
             <input v-else-if="field.type === 'checkbox'" type="checkbox" tabindex="-1" class="pointer-events-none size-4 accent-folio-500" :checked="row.values[field.id] === true" :aria-label="field.name">
