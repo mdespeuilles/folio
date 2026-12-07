@@ -392,6 +392,22 @@ describe('database structure', () => {
     expect(rows[0].values).toEqual({ Nom: 'Durand', Statut: 'Actif', Montant: 12.5, Page: [{ id, title: 'Suivi' }] })
   })
 
+  it('creates, writes, reads and filters a relation to another database', async () => {
+    const { id } = await ok('create_page', { title: 'Facturation' })
+    const companies = await ok('create_database', { page_id: id, title: 'Entreprises', fields: [text('Nom')] })
+    const { rows: [company] } = await ok('upsert_rows', { database_id: companies.id, rows: [{ values: { Nom: 'Atelier Durand' } }] })
+    const link = { name: 'Entreprise', type: 'rowRelation', target_database_id: companies.id }
+    const invoices = await ok('create_database', { page_id: id, title: 'Factures', fields: [text('Nom'), link] })
+    expect(invoices.fields[1]).toMatchObject(link)
+    const { rows: [invoice] } = await ok('upsert_rows', { database_id: invoices.id, rows: [{ values: { Nom: 'F-001', Entreprise: [company.id] } }] })
+    expect(invoice.values.Entreprise).toEqual([{ id: company.id, database_id: companies.id, title: 'Atelier Durand' }])
+    await refused('upsert_rows', { database_id: invoices.id, rows: [{ values: { Nom: 'F-002', Entreprise: [invoice.id] } }] }, 'Not found')
+    const found = await ok('query_database', { database_id: invoices.id, search: 'durand', filter: { conditions: [{ field: 'Entreprise', operator: 'contains', value: company.id }] } })
+    expect(found.rows).toEqual([invoice])
+    const changed = await ok('update_database', { database_id: invoices.id, update_fields: [{ field: 'Entreprise', name: 'Client' }] })
+    expect(changed.fields[1]).toMatchObject({ ...link, name: 'Client' })
+  })
+
   it('refuses without leaving a database behind', async () => {
     const before = await count()
     const base = { page_id: homeA, title: 'x' }

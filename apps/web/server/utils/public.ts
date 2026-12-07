@@ -47,7 +47,7 @@ async function publicDatabase(scope: TeamScope, id: string, visible: Map<string,
   const database = await scope.databases.get(id).catch(() => null)
   const view = database?.views[0]
   if (!database || !view || database.readOnly || !visible.has(database.pageId)) return null
-  const shown = database.fields.filter(field => !view.hidden.includes(field.id))
+  const shown = database.fields.filter(field => field.type !== 'rowRelation' && !view.hidden.includes(field.id))
   const rows = queryRows(database.fields, database.rows, { filter: view.filter, sorts: view.sorts }, { pageTitle: pageId => visible.get(pageId)?.title })
     .map(row => ({
       id: row.id,

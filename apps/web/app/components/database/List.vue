@@ -16,7 +16,7 @@ const visible = computed(() => props.rows.slice(0, limit.value))
         <button type="button" class="min-w-32 flex-1 cursor-pointer truncate text-left font-medium after:absolute after:inset-0" @click="emit('open', row.id)">
           {{ row.values[fields[0]!.id] ?? t('page.untitled') }}
         </button>
-        <span v-for="field in fields.slice(1).filter(item => row.values[item.id] !== undefined)" :key="field.id" class="relative max-w-60 text-[13px] text-toned" :title="field.name"><DatabaseValue :field="field" :value="row.values[field.id]" /></span>
+        <span v-for="field in fields.slice(1).filter(item => row.values[item.id] !== undefined)" :key="field.id" class="relative max-w-60 text-[13px] text-toned" :title="field.name"><DatabaseValue :field="field" :value="row.values[field.id]" compact /></span>
       </li>
     </ul>
     <button v-if="rows.length > limit" type="button" class="cursor-pointer px-2 py-2 text-sm text-primary" @click="limit += PAGE">

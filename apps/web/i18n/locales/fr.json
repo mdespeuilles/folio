@@ -588,7 +588,8 @@
       "url": "URL",
       "file": "Fichiers",
       "image": "Images",
-      "relation": "Relation vers une page"
+      "relation": "Relation vers une page",
+      "rowRelation": "Relation vers une autre table"
     },
     "field": {
       "name": "Nom du champ",
@@ -675,8 +676,24 @@
       "pagesOf": "Pages de « {title} »",
       "create": "+ Créer la page « {title} »"
     },
+    "rowRelation": {
+      "target": "Table liée",
+      "chooseTarget": "Choisir une table",
+      "noTarget": "Aucune autre table disponible",
+      "unavailable": "Table inaccessible",
+      "loading": "Chargement…",
+      "search": "Rechercher une ligne à lier",
+      "noRows": "Aucune ligne trouvée",
+      "selected": "Ligne sélectionnée",
+      "clear": "Effacer la sélection",
+      "incoming": "Lignes qui pointent vers cet enregistrement",
+      "incomingError": "Impossible de charger les lignes qui pointent vers cet enregistrement",
+      "more": "Afficher plus de lignes",
+      "remaining": "+{count}"
+    },
     "row": {
       "new": "Nouvelle ligne",
+      "untitled": "Ligne sans titre",
       "title": "Enregistrement",
       "open": "Ouvrir",
       "openOf": "Ouvrir {name}",
@@ -686,7 +703,7 @@
       "down": "Descendre",
       "removed": "Ligne supprimée"
     },
-    "summary": "{count} · les lignes ne sont pas des pages, les champs « Page » pointent vers des pages",
+    "summary": "{count}",
     "files": {
       "add": "Ajouter un fichier",
       "addImage": "Ajouter une image",

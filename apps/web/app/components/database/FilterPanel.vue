@@ -50,6 +50,7 @@ const single = (value: CellValue | null | undefined) => (Array.isArray(value) ? 
           <select v-else-if="fieldOf(condition.fieldId)!.type === 'relation'" class="database-select max-w-44" :value="single(condition.value)" :aria-label="t('database.filter.value')" @change="patch(condition.id, { value: ($event.target as HTMLSelectElement).value || null })">
             <option value="">{{ t('database.filter.choose') }}</option><option v-for="page in list" :key="page.id" :value="page.id">{{ page.title || t('page.untitled') }}</option>
           </select>
+          <DatabaseRowLinkFilter v-else-if="fieldOf(condition.fieldId)!.type === 'rowRelation'" :target="fieldOf(condition.fieldId)!.targetDatabaseId" :value="single(condition.value)" @update="value => patch(condition.id, { value })" />
           <input
             v-else class="database-select min-w-0 flex-1" :type="fieldOf(condition.fieldId)!.type === 'date' ? 'date' : 'text'" :value="single(condition.value)" :aria-label="t('database.filter.value')" @keydown.stop
             @change="patch(condition.id, { value: ['number', 'currency'].includes(fieldOf(condition.fieldId)!.type) ? parseNumber(($event.target as HTMLInputElement).value) : ($event.target as HTMLInputElement).value || null })"

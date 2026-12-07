@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { type CellValue, type Field, isFileField } from '@folio/db/model'
 
-const props = defineProps<{ field: Field, value: CellValue | undefined }>()
+const props = defineProps<{ field: Field, value: CellValue | undefined, compact?: boolean }>()
 const { t } = useI18n()
 const { slug, byId } = usePages()
 const { text } = useValueFormat()
 const known = inject(DATABASE_FILES, ref([]))
+const linkedRows = inject(DATABASE_ROW_LINKS, ref(new Map()))
+const rows = computed(() => (props.field.type === 'rowRelation' && Array.isArray(props.value) ? props.value : []).flatMap(id => linkedRows.value.get(id) ?? []))
 const files = computed(() => (Array.isArray(props.value) && isFileField(props.field) ? props.value : []).flatMap(id => known.value.find(file => file.id === id) ?? []))
 const fileUrl = (id: string) => `/api/t/${slug.value}/files/${id}`
 const options = computed(() => {
@@ -31,6 +33,15 @@ const host = computed(() => {
     >
       <PageTile :icon="page.icon" :color="page.color" size="xs" /><span class="truncate">{{ page.title || t('page.untitled') }}</span>
     </NuxtLink>
+  </span>
+  <span v-else-if="field.type === 'rowRelation'" class="flex flex-wrap gap-1">
+    <NuxtLink
+      v-for="row in (compact ? rows.slice(0, 3) : rows)" :key="row.id" :to="`/t/${slug}/d/${row.databaseId}?row=${row.id}`"
+      class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-elevated px-2 py-0.5 hover:bg-accented" @click.stop
+    >
+      <UIcon name="i-lucide-link-2" class="size-3.5 shrink-0 text-muted" /><span class="truncate">{{ row.title || t('database.row.untitled') }}</span>
+    </NuxtLink>
+    <span v-if="compact && rows.length > 3" class="px-1 text-muted">{{ t('database.rowRelation.remaining', { count: rows.length - 3 }) }}</span>
   </span>
   <span v-else-if="isFileField(field)" class="flex flex-wrap gap-1">
     <template v-for="file in files" :key="file.id">

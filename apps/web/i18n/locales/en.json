@@ -588,7 +588,8 @@
       "url": "URL",
       "file": "Files",
       "image": "Images",
-      "relation": "Relation to a page"
+      "relation": "Relation to a page",
+      "rowRelation": "Relation to another table"
     },
     "field": {
       "name": "Field name",
@@ -675,8 +676,24 @@
       "pagesOf": "Pages of “{title}”",
       "create": "+ Create page “{title}”"
     },
+    "rowRelation": {
+      "target": "Linked table",
+      "chooseTarget": "Choose a table",
+      "noTarget": "No other tables available",
+      "unavailable": "Table unavailable",
+      "loading": "Loading…",
+      "search": "Find a row to link",
+      "noRows": "No matching rows",
+      "selected": "Selected row",
+      "clear": "Clear selection",
+      "incoming": "Rows that link to this record",
+      "incomingError": "Could not load the rows that link to this record",
+      "more": "Show more rows",
+      "remaining": "+{count}"
+    },
     "row": {
       "new": "New row",
+      "untitled": "Untitled row",
       "title": "Record",
       "open": "Open",
       "openOf": "Open {name}",
@@ -686,7 +703,7 @@
       "down": "Move down",
       "removed": "Row deleted"
     },
-    "summary": "{count} · rows are not pages, “Page” fields point to pages",
+    "summary": "{count}",
     "files": {
       "add": "Add a file",
       "addImage": "Add an image",

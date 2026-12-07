@@ -20,6 +20,8 @@ const NAME = crypto.randomUUID()
 const [PHOTO, ANNEX] = [crypto.randomUUID(), crypto.randomUUID()]
 const PRICE = crypto.randomUUID()
 const LINK = crypto.randomUUID()
+const ROW_LINK = crypto.randomUUID()
+const SECRET_ROW = crypto.randomUUID()
 const STATUS = crypto.randomUUID()
 const OPTIONS = ['Visible', 'OptionInutilisée'].map(name => ({ id: crypto.randomUUID(), name, color: 'blue' }))
 
@@ -77,8 +79,11 @@ beforeAll(async () => {
   })
   const shown = (await a.request('POST', a.api('/databases'), base(root, 'Projets'))).data.id
   const hidden = (await a.request('POST', a.api('/databases'), base(secret, 'BaseSecrète'))).data.id
-  for (const values of [{ [NAME]: 'Ligne visible', [PRICE]: 987654, [LINK]: [child, secret], [STATUS]: OPTIONS[0]!.id, [PHOTO]: [files.row], [ANNEX]: [files.annex] }, { [NAME]: 'Ligne filtrée', [PHOTO]: [files.filtered] }]) await a.request('POST', a.api(`/databases/${shown}/rows`), { id: crypto.randomUUID(), values })
-  await a.request('POST', a.api(`/databases/${hidden}/rows`), { id: crypto.randomUUID(), values: { [NAME]: 'Ligne secrète', [PHOTO]: [files.secretRow] } })
+  expect((await a.request('POST', a.api(`/databases/${hidden}/rows`), { id: SECRET_ROW, values: { [NAME]: 'Ligne secrète', [PHOTO]: [files.secretRow] } })).status).toBe(200)
+  expect((await a.request('PUT', a.api(`/databases/${shown}/fields/${ROW_LINK}`), { field: { name: 'Relation interne', type: 'rowRelation', targetDatabaseId: hidden } })).status).toBe(200)
+  for (const values of [{ [NAME]: 'Ligne visible', [PRICE]: 987654, [LINK]: [child, secret], [STATUS]: OPTIONS[0]!.id, [PHOTO]: [files.row], [ANNEX]: [files.annex], [ROW_LINK]: [SECRET_ROW] }, { [NAME]: 'Ligne filtrée', [PHOTO]: [files.filtered] }]) {
+    expect((await a.request('POST', a.api(`/databases/${shown}/rows`), { id: crypto.randomUUID(), values })).status).toBe(200)
+  }
   await write(root, [
     paragraph(text('Bonjour '), text('ici', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]), text('là', [{ type: 'link', attrs: { href: 'https://example.com' } }])),
     paragraph({ type: 'mention', attrs: { kind: 'user', target: a.user.id, label: 'alice' } }, { type: 'mention', attrs: { kind: 'page', target: secret, label: 'Titre confidentiel' } }, { type: 'mention', attrs: { kind: 'page', target: child, label: 'Enfant' } }),
@@ -104,7 +109,7 @@ describe('what leaves the server', () => {
     const { status, data, text: raw } = await open()
     expect(status).toBe(200)
     expect(data).toMatchObject({ locked: false, rootId: root, page: { title: 'Racine', ancestors: [], children: [] } })
-    for (const word of ['confidentiel', 'Enfant', secret, child, a.user.id, a.team.id, a.team.slug, 'javascript', 'tracker', 'ChampMasqué', '987654', 'filtrée', 'VueInterne', 'OptionInutilisée', 'BaseSecrète', 'secrète', 'email', files.annex, files.filtered, files.secretRow, 'Annexe']) expect(raw, word).not.toContain(word)
+    for (const word of ['confidentiel', 'Enfant', secret, child, a.user.id, a.team.id, a.team.slug, 'javascript', 'tracker', 'ChampMasqué', '987654', 'filtrée', 'VueInterne', 'OptionInutilisée', 'BaseSecrète', 'secrète', 'email', files.annex, files.filtered, files.secretRow, 'Annexe', 'Relation interne', SECRET_ROW]) expect(raw, word).not.toContain(word)
     expect(raw).toContain(files.row)
     for (const word of ['Bonjour', 'Ligne visible', 'Projets', 'Visible', '@', 'https://example.com'].filter(item => item !== '@')) expect(raw, word).toContain(word)
   })

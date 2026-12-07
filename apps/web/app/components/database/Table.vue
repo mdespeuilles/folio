@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { type CellValue, type Field, type FieldOption, isFileField, type Row, summarize, type View } from '@folio/db/model'
-import type { FileInfo } from '~/composables/useTeamDatabase'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 const props = defineProps<{ db: DatabaseHandle, view: View, fields: Field[], rows: Row[], editable: boolean }>()
@@ -74,7 +73,7 @@ function onKeydown(event: KeyboardEvent, row: string, field: Field) {
 }
 
 const setOptions = (field: Field, options: FieldOption[], removed: string[]) => props.db.putField({ ...field, options }, undefined, removed)
-const commit = (row: string, field: Field, next: CellValue | null, files?: FileInfo[]) => props.db.setValue(row, field.id, next, files)
+const commit = (row: string, field: Field, next: CellValue | null, related?: Parameters<DatabaseHandle['setValue']>[3]) => props.db.setValue(row, field.id, next, related)
 
 function rowItems(row: Row): DropdownMenuItem[][] {
   const index = props.rows.findIndex(item => item.id === row.id)
@@ -188,16 +187,17 @@ defineExpose({ focusRow: (id: string) => {
             <input v-else-if="field.type === 'checkbox'" type="checkbox" tabindex="-1" class="pointer-events-none size-4 accent-folio-500" :checked="row.values[field.id] === true" :aria-label="field.name">
             <UPopover v-else-if="isEditing(row.id, field.id)" :open="true" :content="{ align: 'start', onCloseAutoFocus: (event: Event) => event.preventDefault() }" @update:open="closePicker(row.id, field.id)">
               <div class="min-h-5">
-                <DatabaseValue :field="field" :value="row.values[field.id]" />
+                <DatabaseValue :field="field" :value="row.values[field.id]" compact />
               </div>
               <template #content>
                 <DatabaseRelationPicker v-if="field.type === 'relation'" :field="field" :value="row.values[field.id]" @update="next => commit(row.id, field, next)" @close="closePicker(row.id, field.id)" />
-                <DatabaseFilePicker v-else-if="isFileField(field)" :field="field" :value="row.values[field.id]" :page-id="db.data.value!.pageId" @update="(next, files) => commit(row.id, field, next, files)" @close="closePicker(row.id, field.id)" />
+                <DatabaseRowLinkPicker v-else-if="field.type === 'rowRelation'" :target="field.targetDatabaseId" :value="row.values[field.id]" @update="(next, rows) => commit(row.id, field, next, { rows })" @close="closePicker(row.id, field.id)" />
+                <DatabaseFilePicker v-else-if="isFileField(field)" :field="field" :value="row.values[field.id]" :page-id="db.data.value!.pageId" @update="(next, files) => commit(row.id, field, next, { files })" @close="closePicker(row.id, field.id)" />
                 <DatabaseOptionPicker v-else :field="field" :value="row.values[field.id]" :editable="editable" @update="next => commit(row.id, field, next)" @options="(options, removed) => setOptions(field, options, removed)" @close="closePicker(row.id, field.id)" />
               </template>
             </UPopover>
             <div v-else class="relative min-h-5">
-              <DatabaseValue :field="field" :value="row.values[field.id]" />
+              <DatabaseValue :field="field" :value="row.values[field.id]" compact />
               <button v-if="!index" type="button" class="database-open" :aria-label="t('database.row.openOf', { name: String(row.values[field.id] ?? t('page.untitled')) })" @click.stop="emit('open', row.id)">
                 <UIcon name="i-lucide-maximize-2" class="size-3.5" />
               </button>

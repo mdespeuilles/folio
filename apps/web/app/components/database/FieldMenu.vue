@@ -9,16 +9,19 @@ const fields = computed(() => props.db.data.value?.fields ?? [])
 const index = computed(() => fields.value.findIndex(item => item.id === props.field.id))
 const isTitle = computed(() => index.value === 0)
 const name = ref(props.field.name)
+const choosingTarget = ref(false)
 const save = (patch: Partial<Field>) => props.db.putField({ ...props.field, ...patch })
 function rename() {
   const value = name.value.trim()
   if (value && value !== props.field.name) save({ name: value })
 }
 onBeforeUnmount(rename)
-function setType(type: FieldType) {
+function setType(type: FieldType, targetDatabaseId?: string) {
+  choosingTarget.value = type === 'rowRelation' && !targetDatabaseId && props.field.type !== 'rowRelation'
+  if (choosingTarget.value || type === props.field.type) return
   const { id, options } = props.field
   const keep = (type === 'select' || type === 'multiSelect') && options ? { options } : {}
-  props.db.putField({ id, name: name.value.trim() || props.field.name, type, ...keep })
+  props.db.putField({ id, name: name.value.trim() || props.field.name, type, ...keep, ...(targetDatabaseId ? { targetDatabaseId } : {}) })
 }
 const patchView = (patch: Partial<View>) => props.db.putView({ ...props.view, ...patch })
 const sort = (direction: 'asc' | 'desc') => { patchView({ sorts: [{ fieldId: props.field.id, direction }] }); emit('close') }
@@ -34,9 +37,10 @@ const move = (by: number) => { props.db.putField({ ...props.field }, index.value
   <div class="flex w-64 flex-col gap-2 p-2.5 text-sm">
     <UInput v-model="name" maxlength="100" autofocus :aria-label="t('database.field.name')" @keydown.stop @keydown.enter.prevent="emit('close')" @keydown.esc="emit('close')" />
     <label v-if="!isTitle" class="flex items-center justify-between gap-2"><span class="text-muted">{{ t('database.field.type') }}</span>
-      <select :aria-label="t('database.field.type')" class="database-select" :value="field.type" @change="setType(($event.target as HTMLSelectElement).value as FieldType)">
+      <select :aria-label="t('database.field.type')" class="database-select" :value="choosingTarget ? 'rowRelation' : field.type" @change="setType(($event.target as HTMLSelectElement).value as FieldType)">
         <option v-for="type in FIELD_TYPES" :key="type" :value="type">{{ t(`database.types.${type}`) }}</option>
       </select></label>
+    <DatabaseRelationTarget v-if="choosingTarget || field.type === 'rowRelation'" :database-id="db.data.value!.id" :target="field.targetDatabaseId" @select="target => setType('rowRelation', target)" />
     <label v-if="field.type === 'text' && !isTitle" class="flex items-center justify-between gap-2"><span class="text-muted">{{ t('database.field.multiline') }}</span>
       <USwitch :model-value="!!field.multiline" :aria-label="t('database.field.multiline')" @update:model-value="value => save({ multiline: value || undefined })" /></label>
     <label v-if="field.type === 'currency'" class="flex items-center justify-between gap-2"><span class="text-muted">{{ t('database.field.currency') }}</span>

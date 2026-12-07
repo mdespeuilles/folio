@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import type { Tx } from '../client.ts'
 import { ConflictError, InvalidError, NotFoundError } from '../errors.ts'
-import { convertValue, type Field, isFileField, LIMITS, normalizeValue, OPTION_COLORS, type Row, rowSearchText, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
+import { convertValue, type Field, isFileField, LIMITS, normalizeValue, OPTION_COLORS, type Row, type RowLink, rowSearchText, type RowValues, sanitizeField, sanitizeView, type View } from '../model.ts'
 import { databaseRows, databases, files, pages } from '../schema.ts'
 import { toPrefixQuery } from './search.ts'
 
@@ -9,7 +9,8 @@ const summary = { id: databases.id, pageId: databases.pageId, title: databases.t
 export type DatabaseSummary = Pick<typeof databases.$inferSelect, keyof typeof summary>
 /** A file that a file or image field shows. */
 export interface FileInfo { id: string, filename: string, mime: string, size: number }
-export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[] }
+export interface DatabaseContent extends DatabaseSummary { fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[], linkedRows: RowLink[] }
+export interface IncomingRowLink extends RowLink { databaseTitle: string }
 /** `snippet` marks the matches between U+0001 and U+0002, as for pages. */
 export interface RowResult { id: string, databaseId: string, databaseTitle: string, icon: string, color: string, title: string, snippet: string }
 export interface NewDatabase { id: string, pageId: string, title: string, icon?: string, color?: string, fields: unknown[], views: unknown[] }
@@ -53,6 +54,14 @@ export function databasesRepo(tx: Tx, teamId: string) {
   const ownRow = (databaseId: string, id: string) => and(rowsOf(databaseId), eq(databaseRows.id, id))
   const order = [asc(databaseRows.position), asc(databaseRows.createdAt), asc(databaseRows.id)] as const
   const touch = (id: string, patch: Partial<typeof databases.$inferInsert> = {}) => tx.update(databases).set({ ...patch, updatedAt: new Date() }).where(own(id))
+  const liveRows = () => tx.select({
+    id: databaseRows.id,
+    databaseId: databaseRows.databaseId,
+    title: sql<string>`coalesce(${databaseRows.values}->>(${databases.fields}->0->>'id'), '')`,
+  }).from(databaseRows)
+    .innerJoin(databases, and(eq(databaseRows.teamId, databases.teamId), eq(databaseRows.databaseId, databases.id)))
+    .innerJoin(pages, and(eq(databases.teamId, pages.teamId), eq(databases.pageId, pages.id), isNull(pages.deletedAt)))
+  const matchingRows = (ids: Iterable<string>) => sql`${databaseRows.id} in (select jsonb_array_elements_text(${JSON.stringify([...ids])}::jsonb)::uuid)`
 
   const find = async (id: string) => {
     const [row] = await tx.select({ ...summary, fields: databases.fields, views: databases.views, deletedAt: pages.deletedAt }).from(databases)
@@ -74,6 +83,7 @@ export function databasesRepo(tx: Tx, teamId: string) {
     const values: RowValues = {}
     const cleared: string[] = []
     const linked = new Set<string>()
+    const linkedRows = new Map<string, string>()
     const attached = new Set<string>()
     const images = new Set<string>()
     for (const [fieldId, raw] of Object.entries(input)) {
@@ -84,6 +94,12 @@ export function databasesRepo(tx: Tx, teamId: string) {
       if (value === null) { cleared.push(fieldId); continue }
       values[fieldId] = value
       if (field.type === 'relation') (value as string[]).forEach(id => linked.add(id))
+      if (field.type === 'rowRelation') {
+        for (const id of value as string[]) {
+          if (linkedRows.has(id) && linkedRows.get(id) !== field.targetDatabaseId) throw new NotFoundError()
+          linkedRows.set(id, field.targetDatabaseId!)
+        }
+      }
       if (isFileField(field)) (value as string[]).forEach(id => (field.type === 'image' ? images : attached).add(id))
     }
     // Files of the team, uploaded; an image field only takes images.
@@ -97,9 +113,17 @@ export function databasesRepo(tx: Tx, teamId: string) {
       const found = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), inArray(pages.id, [...linked])))
       if (found.length !== linked.size) throw new NotFoundError()
     }
+    if (linkedRows.size) {
+      const found = await liveRows().where(and(eq(databaseRows.teamId, teamId), matchingRows(linkedRows.keys())))
+      if (found.length !== linkedRows.size || found.some(row => row.databaseId !== linkedRows.get(row.id))) throw new NotFoundError()
+    }
     return { values, cleared }
   }
-  const checkRoot = async (field: Field) => {
+  const checkTarget = async (id: string, field: Field) => {
+    if (field.type === 'rowRelation') {
+      if (field.targetDatabaseId === id) throw new InvalidError()
+      if ((await find(field.targetDatabaseId!)).deletedAt) throw new NotFoundError()
+    }
     if (!field.rootPageId) return
     const [page] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.teamId, teamId), eq(pages.id, field.rootPageId)))
     if (!page) throw new NotFoundError()
@@ -163,7 +187,47 @@ export function databasesRepo(tx: Tx, teamId: string) {
       const found = ids.length
         ? await tx.select({ id: files.id, filename: files.filename, mime: files.mime, size: files.size }).from(files).where(and(eq(files.teamId, teamId), inArray(files.id, ids), isNotNull(files.uploadedAt)))
         : []
-      return { ...database, readOnly: deletedAt !== null, rows, files: found }
+      const relations = database.fields.filter(field => field.type === 'rowRelation')
+      const linked = new Set(rows.flatMap(row => relations.flatMap(field => (row.values[field.id] as string[] | undefined) ?? [])))
+      const linkedRows = linked.size ? await liveRows().where(and(eq(databaseRows.teamId, teamId), matchingRows(linked))) : []
+      const targets = new Map(linkedRows.map(row => [row.id, row.databaseId]))
+      for (const row of rows) {
+        for (const field of relations) {
+          const value = row.values[field.id] as string[] | undefined
+          if (!value) continue
+          const visible = value.filter(id => targets.get(id) === field.targetDatabaseId)
+          if (visible.length) row.values[field.id] = visible
+          else {
+            const { [field.id]: _removed, ...values } = row.values
+            row.values = values
+          }
+        }
+      }
+      return { ...database, readOnly: deletedAt !== null, rows, files: found, linkedRows }
+    },
+
+    async rowLinks(id: string): Promise<RowLink[]> {
+      if ((await find(id)).deletedAt) throw new NotFoundError()
+      return liveRows().where(rowsOf(id)).orderBy(...order)
+    },
+
+    async incomingRowLinks(id: string, rowId: string): Promise<IncomingRowLink[]> {
+      const [row] = await liveRows().where(ownRow(id, rowId))
+      if (!row) throw new NotFoundError()
+      const result = await tx.execute<IncomingRowLink & Record<string, unknown>>(sql`
+        select r.id, d.id as "databaseId", d.title as "databaseTitle", coalesce(r.values->>(d.fields->0->>'id'), '') as title
+        from databases d
+        join pages p on p.team_id = d.team_id and p.id = d.page_id and p.deleted_at is null
+        join database_rows r on r.team_id = d.team_id and r.database_id = d.id
+        where d.team_id = ${teamId} and d.fields @> ${JSON.stringify([{ type: 'rowRelation', targetDatabaseId: id }])}::jsonb
+          and exists (
+            select from jsonb_array_elements(d.fields) as f(field)
+            where field->>'type' = 'rowRelation' and field->>'targetDatabaseId' = ${id}
+              and (r.values->(field->>'id')) ? ${rowId}
+          )
+        order by d.title, d.id, r.position, r.created_at, r.id
+      `)
+      return result.rows
     },
 
     /** Safe to send twice: the second call returns what the first one created. */
@@ -173,7 +237,7 @@ export function databasesRepo(tx: Tx, teamId: string) {
       const fields = input.fields.map(sanitizeField)
       if (!fields.length || fields.length > LIMITS.fields || fields.some(field => !field) || fields[0]!.type !== 'text') throw new InvalidError()
       const known = fields as Field[]
-      for (const field of known) await checkRoot(field)
+      for (const field of known) await checkTarget(input.id, field)
       const views = input.views.map(view => sanitizeView(view, known))
       if (!views.length || views.length > LIMITS.views || views.some(view => !view)) throw new InvalidError()
       if (new Set(known.map(field => field.id)).size !== known.length || new Set(views.map(view => view!.id)).size !== views.length) throw new InvalidError()
@@ -196,11 +260,14 @@ export function databasesRepo(tx: Tx, teamId: string) {
       const field = sanitizeField(input)
       if (!field) throw new InvalidError()
       const { fields, views } = await writable(id, 'update')
-      await checkRoot(field)
       const at = fields.findIndex(item => item.id === field.id)
       if (at === 0 && field.type !== 'text') throw new InvalidError()
       if (at < 0 && fields.length >= LIMITS.fields) throw new ConflictError('too_many_fields')
       const previous = fields[at]
+      if (field.type === 'rowRelation' && previous?.type === 'rowRelation') {
+        if (previous.targetDatabaseId !== field.targetDatabaseId) throw new InvalidError()
+      }
+      else await checkTarget(id, field)
       const next = fields.filter(item => item.id !== field.id)
       // Nothing goes before the title field.
       const target = at === 0 ? 0 : Math.max(1, Math.min(index ?? (at < 0 ? next.length : at), next.length))
@@ -236,7 +303,11 @@ export function databasesRepo(tx: Tx, teamId: string) {
           await tx.update(databaseRows).set({ values, searchText: rowSearchText(next, values) }).where(ownRow(id, row.id))
         }
       }
-      await touch(id, { fields: next, views: views.map(view => sanitizeView(view, next)!) })
+      const relationChanged = previous && previous.type !== field.type && (previous.type === 'rowRelation' || field.type === 'rowRelation')
+      const compatible = relationChanged ? views.map(view => ({
+        ...view, filter: { ...view.filter, conditions: view.filter.conditions.filter(condition => condition.fieldId !== field.id) },
+      })) : views
+      await touch(id, { fields: next, views: compatible.map(view => sanitizeView(view, next)!) })
     },
 
     async removeField(id: string, fieldId: string): Promise<void> {

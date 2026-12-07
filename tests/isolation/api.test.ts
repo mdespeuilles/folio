@@ -69,6 +69,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'databases/[id]/index.get.ts': { method: 'GET', path: () => `/databases/${database}` },
   'databases/[id]/index.patch.ts': { method: 'PATCH', path: () => `/databases/${database}`, body: () => ({ title: 'pirate' }) },
   'databases/[id]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}` },
+  'databases/[id]/row-links.get.ts': { method: 'GET', path: () => `/databases/${database}/row-links` },
   'databases/[id]/fields/[field]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/fields/${FIELD}`, body: () => ({ field: { name: 'pirate', type: 'text' } }) },
   'databases/[id]/fields/[field]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/fields/${STATUS}` },
   'databases/[id]/views/[view]/index.put.ts': { method: 'PUT', path: () => `/databases/${database}/views/${VIEW}`, body: () => ({ view: { name: 'pirate', type: 'table' } }) },
@@ -76,6 +77,7 @@ const routes: Record<string, { method: string, path: () => string, body?: () => 
   'databases/[id]/rows/index.post.ts': { method: 'POST', path: () => `/databases/${database}/rows`, body: () => ({ id: crypto.randomUUID(), values: {} }) },
   'databases/[id]/rows/[row]/index.patch.ts': { method: 'PATCH', path: () => `/databases/${database}/rows/${ROW}`, body: () => ({ values: { [FIELD]: 'pirate' } }) },
   'databases/[id]/rows/[row]/index.delete.ts': { method: 'DELETE', path: () => `/databases/${database}/rows/${ROW}` },
+  'databases/[id]/rows/[row]/incoming-links.get.ts': { method: 'GET', path: () => `/databases/${database}/rows/${ROW}/incoming-links` },
   'databases/[id]/rows/[row]/move.post.ts': { method: 'POST', path: () => `/databases/${database}/rows/${ROW}/move`, body: () => ({ afterId: null }) },
   'favorites/index.get.ts': { method: 'GET', path: () => '/favorites' },
   'favorites/[id]/index.put.ts': { method: 'PUT', path: () => `/favorites/${page}` },
@@ -276,6 +278,50 @@ describe('databases', () => {
     const input = { ...newDatabase(), pageId: home }
     for (let i = 0; i < 2; i++) expect((await a.request('POST', a.api('/databases'), input)).data.id).toBe(input.id)
     for (let i = 0; i < 2; i++) expect((await a.request('DELETE', a.api(`/databases/${input.id}`))).status).toBe(i ? 404 : 200)
+  })
+
+  it('links more than a hundred rows in another database and resolves both directions', async () => {
+    const pageId = (await a.request('POST', a.api('/pages'), { title: 'Factures' })).data.id
+    const { id: target } = newDatabase()
+    const invoices = a.api(`/databases/${target}`)
+    const field = crypto.randomUUID()
+    const relation = { name: 'Factures', type: 'rowRelation', targetDatabaseId: target }
+    const ids = Array.from({ length: 154 }, () => crypto.randomUUID())
+    const db = createDatabase(inject('databaseUrl'))
+    try {
+      await db.withTeam(a.team.id, async ({ databases }) => {
+        await databases.create({ ...newDatabase(), id: target, pageId, title: 'Factures' })
+        for (const [index, id] of ids.entries()) await databases.insertRow(target, { id, values: { [FIELD]: `Facture ${index + 1}` } })
+      })
+    }
+    finally { await db.close() }
+    const [first, ...others] = ids
+    const source = await addRow({ [FIELD]: 'Entreprise' })
+    const set = (values: string[]) => a.request('PATCH', api(`/rows/${source}`), { values: { [field]: values } })
+    expect((await putField(field, { ...relation, targetDatabaseId: database })).status).toBe(404)
+    expect((await putField(field, { ...relation, targetDatabaseId: base })).status).toBe(422)
+    expect((await putField(field, relation)).status).toBe(200)
+    expect((await set([first!, source])).status).toBe(404)
+    expect((await set([first!, ROW])).status).toBe(404)
+    expect((await set(ids)).data.values[field]).toEqual(ids)
+    expect((await read()).linkedRows).toEqual(expect.arrayContaining([{ id: first, title: 'Facture 1', databaseId: target }]))
+    expect((await a.request('GET', `${invoices}/row-links`)).data).toHaveLength(154)
+    const incoming = () => a.request('GET', `${invoices}/rows/${first}/incoming-links`)
+    expect((await incoming()).data).toEqual([{ id: source, title: 'Entreprise', databaseId: base, databaseTitle: 'Projets' }])
+
+    await a.request('DELETE', a.api(`/pages/${pageId}`))
+    expect((await a.request('GET', `${invoices}/row-links`)).status).toBe(404)
+    expect((await read()).rows[0].values[field]).toBeUndefined()
+    await a.request('POST', a.api(`/trash/${pageId}/restore`))
+    expect((await read()).rows[0].values[field]).toEqual(ids)
+    await a.request('DELETE', `${invoices}/rows/${first}`)
+    expect((await incoming()).status).toBe(404)
+    expect((await read()).rows[0].values[field]).toEqual(others)
+    expect((await set(ids)).status).toBe(404)
+    expect((await set(others)).status).toBe(200)
+    await a.request('DELETE', api(`/rows/${source}`))
+    await a.request('DELETE', api(`/fields/${field}`))
+    await a.request('DELETE', invoices)
   })
 
   it('refuses values that do not fit their field', async () => {

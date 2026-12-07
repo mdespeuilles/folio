@@ -1,17 +1,18 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { FileInfo } from '~/composables/useTeamDatabase'
-import { type CellValue, type Field, type FieldType, type Filter, type Labels, type RowValues, valueText, type View } from '@folio/db/model'
+import { type CellValue, type Field, type FieldType, type Filter, type Labels, type RowLink, type RowValues, valueText, type View } from '@folio/db/model'
 
 export const FIELD_ICONS: Record<FieldType, string> = {
   text: 'i-lucide-type', number: 'i-lucide-hash', currency: 'i-lucide-banknote', date: 'i-lucide-calendar', select: 'i-lucide-circle-dot', multiSelect: 'i-lucide-tags',
-  checkbox: 'i-lucide-square-check', url: 'i-lucide-link', file: 'i-lucide-paperclip', image: 'i-lucide-image', relation: 'i-lucide-file-symlink',
+  checkbox: 'i-lucide-square-check', url: 'i-lucide-link', file: 'i-lucide-paperclip', image: 'i-lucide-image', relation: 'i-lucide-file-symlink', rowRelation: 'i-lucide-link-2',
 }
 /** Files that the file fields of the database show, for the values below the view. */
 export const DATABASE_FILES: InjectionKey<Ref<FileInfo[]>> = Symbol('database-files')
+export const DATABASE_ROW_LINKS: InjectionKey<Ref<Map<string, RowLink>>> = Symbol('database-row-links')
 export const VIEW_ICONS: Record<View['type'], string> = { table: 'i-lucide-table', list: 'i-lucide-list' }
 
 /** How values read in the language of the interface. `files`: names of the files that file fields show. */
-export function useValueFormat(files?: () => { id: string, filename: string }[] | undefined) {
+export function useValueFormat(files?: () => { id: string, filename: string }[] | undefined, linkedRows?: () => Map<string, RowLink>) {
   const { locale, t } = useI18n()
   const { byId } = usePages()
   const date = (iso: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
@@ -20,7 +21,11 @@ export function useValueFormat(files?: () => { id: string, filename: string }[] 
     : { maximumFractionDigits: 6 }).format(value)
   const labels = computed<Labels>(() => {
     const names = new Map((files?.() ?? []).map(file => [file.id, file.filename]))
-    return { pageTitle: (id: string) => { const page = byId.value.get(id); return page && (page.title || t('page.untitled')) }, fileName: (id: string) => names.get(id), locale: locale.value }
+    return {
+      pageTitle: (id: string) => { const page = byId.value.get(id); return page && (page.title || t('page.untitled')) },
+      rowTitle: (id: string) => { const row = linkedRows?.().get(id); return row && (row.title || t('database.row.untitled')) },
+      fileName: (id: string) => names.get(id), locale: locale.value,
+    }
   })
   const text = (field: Field, value: CellValue | undefined): string => {
     if (value === undefined) return ''
@@ -39,7 +44,7 @@ export function valuesFromFilter(fields: Field[], filter: Filter): RowValues {
     const field = fields.find(item => item.id === fieldId)
     if (!field || value === null || value === undefined || value === '') continue
     if (operator === 'is' && field.type !== 'text' && field.type !== 'url') { if (value !== false) values[fieldId] = value }
-    else if (operator === 'contains' && (field.type === 'multiSelect' || field.type === 'relation')) values[fieldId] = Array.isArray(value) ? value : [String(value)]
+    else if (operator === 'contains' && (field.type === 'multiSelect' || field.type === 'relation' || field.type === 'rowRelation')) values[fieldId] = Array.isArray(value) ? value : [String(value)]
   }
   return values
 }

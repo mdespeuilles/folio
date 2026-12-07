@@ -1,7 +1,7 @@
-import { type CellValue, type Field, LIMITS, newView, normalizeValue, type Row, type View } from '@folio/db/model'
+import { type CellValue, type Field, LIMITS, newView, normalizeValue, type Row, type RowLink, type View } from '@folio/db/model'
 
 export interface FileInfo { id: string, filename: string, mime: string, size: number }
-export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[] }
+export interface DatabaseItem { id: string, pageId: string, title: string, icon: string, color: string, fields: Field[], views: View[], readOnly: boolean, rows: Row[], files: FileInfo[], linkedRows: RowLink[] }
 export type DatabaseSummaryItem = Pick<DatabaseItem, 'id' | 'pageId' | 'title' | 'icon' | 'color'>
 
 interface Store {
@@ -154,15 +154,19 @@ export function useTeamDatabase(id: string, team: string) {
     },
     remove: () => { put('', undefined, 'DELETE') },
 
-    /** `files`: what is known of files just uploaded, to show them before the next reading. */
-    setValue: (rowId: string, fieldId: string, value: CellValue | null, files: FileInfo[] = []) => {
+    setValue: (rowId: string, fieldId: string, value: CellValue | null, related: { files?: FileInfo[], rows?: RowLink[] } = {}) => {
       const field = store.data.value?.fields.find(item => item.id === fieldId)
       const row = store.data.value?.rows.find(item => item.id === rowId)
       if (!field || !row) return
       const next = normalizeValue(field, value)
       if (next === undefined || JSON.stringify(next ?? null) === JSON.stringify(row.values[fieldId] ?? null)) return
       change((draft) => {
-        draft.files.push(...files.filter(file => !draft.files.some(known => known.id === file.id)))
+        if (related.files?.length) draft.files.push(...related.files.filter(file => !draft.files.some(known => known.id === file.id)))
+        if (related.rows?.length) {
+          const known = new Map(draft.linkedRows.map(row => [row.id, row]))
+          for (const row of related.rows) known.set(row.id, row)
+          draft.linkedRows = [...known.values()]
+        }
         draft.rows = draft.rows.map((item) => {
           if (item.id !== rowId) return item
           const { [fieldId]: _old, ...rest } = item.values
@@ -179,6 +183,7 @@ export function useTeamDatabase(id: string, team: string) {
         const at = afterId === undefined ? draft.rows.length : afterId === null ? 0 : draft.rows.findIndex(row => row.id === afterId) + 1
         draft.rows.splice(at, 0, { id: rowId, position: 0, values: clone(values) })
       })
+      if (Object.keys(values).some(id => store.data.value?.fields.some(field => field.id === id && field.type === 'rowRelation'))) store.stale = true
       put('/rows', { id: rowId, values, ...(afterId === undefined ? {} : { afterId }) }, 'POST')
       return rowId
     },
@@ -233,6 +238,31 @@ export function useTeamDatabase(id: string, team: string) {
   }
 }
 export type DatabaseHandle = ReturnType<typeof useTeamDatabase>
+
+export function useDatabaseRowLinks(target: () => string | undefined) {
+  const { slug } = usePages()
+  const rows = shallowRef<RowLink[]>([])
+  const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
+  watch([slug, target], async ([team, id], _before, onCleanup) => {
+    rows.value = []
+    status.value = 'idle'
+    if (!id) return
+    const request = new AbortController()
+    onCleanup(() => request.abort())
+    status.value = 'pending'
+    try {
+      const found = await $fetch<RowLink[]>(`/api/t/${team}/databases/${id}/row-links`, { signal: request.signal })
+      if (!request.signal.aborted) {
+        rows.value = found
+        status.value = 'success'
+      }
+    }
+    catch {
+      if (!request.signal.aborted) status.value = 'error'
+    }
+  }, { immediate: true })
+  return { rows, status }
+}
 
 /** Databases of the team: to link an existing one, and to create one. */
 export function useDatabases() {
